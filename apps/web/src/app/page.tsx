@@ -9,6 +9,7 @@ import {
   type Booking,
   type ConsentRecord,
   type PunchMethod,
+  type Space,
   type StaffCommand,
   type UserRole,
   type VenueMode,
@@ -30,6 +31,7 @@ import {
 import { LeadsAndGuestsScreen, VenueCalendarScreen } from "../components/VenueModules";
 import { HrmsAndEmployeePortalScreen, InventoryAndVelocityScreen, MlIntelligenceScreen } from "../components/OpsAndMlModules";
 import { PrivacyConsentModal } from "../components/PrivacyConsent";
+import { OnboardingWizardModal } from "../components/OnboardingWizard";
 import { RollingNumber, triggerHaptic } from "../components/Interactions";
 import { fetchWorkspaceFromApi, patchCommandStatusApi, postConsentToApi, postPunchToApi } from "../lib/apiClient";
 
@@ -37,6 +39,8 @@ type NavSection = "overview" | "calendar" | "crm" | "inventory" | "ml" | "hrms";
 
 export default function HomePage() {
   const [venueMode, setVenueMode] = useState<VenueMode>("unified");
+  const [propertyTitle, setPropertyTitle] = useState("AtithiFlow CRM");
+  const [spaces, setSpaces] = useState(INITIAL_SPACES);
   const [role, setRole] = useState<UserRole>("owner");
   const [activeTab, setActiveTab] = useState<NavSection>("overview");
   const [bookings, setBookings] = useState(INITIAL_BOOKINGS);
@@ -48,6 +52,7 @@ export default function HomePage() {
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
   const [consentRecord, setConsentRecord] = useState<ConsentRecord | null>(null);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
 
   useEffect(() => {
     fetchWorkspaceFromApi(role).then((data) => {
@@ -63,7 +68,7 @@ export default function HomePage() {
   const reorderCount = forecasts.filter((f) => f.suggestedReorderQty > 0).length;
   const staffingPlan = computeStaffingRequirement(550, 75);
 
-  const visibleSpaces = INITIAL_SPACES.filter((space) => {
+  const visibleSpaces = spaces.filter((space) => {
     if (venueMode === "unified") return true;
     if (venueMode === "banquet") return space.type === "banquet_hall" || space.type === "lawn";
     if (venueMode === "cafe") return space.type === "cafe_zone";
@@ -109,11 +114,22 @@ export default function HomePage() {
   function handleGoogleSignIn() {
     setSignedInEmail("ershiwa91@gmail.com");
     if (!consentRecord) setPrivacyModalOpen(true);
+    else setOnboardingOpen(true);
   }
 
   function handleSaveConsent(record: ConsentRecord) {
     setConsentRecord(record);
     void postConsentToApi(record as unknown as Record<string, unknown>);
+    setOnboardingOpen(true);
+  }
+
+  function handleCompleteOnboarding(result: { propertyName: string; mode: VenueMode; customSpace?: Space }) {
+    setPropertyTitle(result.propertyName);
+    setVenueMode(result.mode);
+    if (result.customSpace) {
+      const nextSpace = result.customSpace;
+      setSpaces((prev) => [nextSpace, ...prev]);
+    }
   }
 
   const navItems: Array<{ id: NavSection; label: string; icon: typeof LayoutGrid; visible: boolean }> = [
@@ -131,7 +147,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-7xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold tracking-tight text-[#1C1C1E]">AtithiFlow CRM</h1>
+              <h1 className="text-lg font-bold tracking-tight text-[#1C1C1E]">{propertyTitle}</h1>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                   liveConnected ? "bg-[#34C759]/15 text-[#15803D]" : "bg-black/5 text-[#636366]"
@@ -301,6 +317,14 @@ export default function HomePage() {
         existingConsent={consentRecord}
         onSaveConsent={handleSaveConsent}
         onClose={() => setPrivacyModalOpen(false)}
+      />
+
+      <OnboardingWizardModal
+        open={onboardingOpen}
+        userEmail={signedInEmail ?? "owner@atithiflow.app"}
+        initialMode={venueMode}
+        onComplete={handleCompleteOnboarding}
+        onClose={() => setOnboardingOpen(false)}
       />
 
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 backdrop-blur-xl bg-white/90 border-t border-black/10 px-2 py-1.5 flex justify-around">
