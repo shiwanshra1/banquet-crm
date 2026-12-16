@@ -62,3 +62,4 @@ export function assertPermission(auth: AuthContext, permission: PortalPermission
     throw new Error(`Forbidden: role "${auth.role}" lacks "${permission}" permission`);
   }
 }
+export * from "./firestore";

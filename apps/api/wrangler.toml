@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2026-12-01"
 
 [vars]
-FIREBASE_PROJECT_ID = "atithiflow-demo"
+FIREBASE_PROJECT_ID = "atithiflow-crm-26"
 
 # Bind free-tier D1 & KV in Cloudflare dashboard or via wrangler:
 # [[d1_databases]]

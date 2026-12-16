@@ -20,6 +20,8 @@ import {
   type StaffCommand,
   type UserRole,
 } from "@atithiflow/shared";
+import { firestoreUpsertDocument, getGoogleAccessToken, type ServiceAccountConfig } from "@atithiflow/server";
+import { loadD1Commodities, loadD1KnowledgeArticles, recordShiftPunchD1 } from "./db/d1";
 import {
   DEMO_ATTENDEES,
   DEMO_BOOKINGS,
@@ -36,6 +38,10 @@ import {
 
 export interface EnvBindings {
   FIREBASE_PROJECT_ID?: string;
+  FIREBASE_SA_EMAIL?: string;
+  FIREBASE_SA_PRIVATE_KEY?: string;
+  DB?: D1Database;
+  KV?: KVNamespace;
 }
 
 const state = {
@@ -59,6 +65,15 @@ function getRoleFromHeader(roleHeader: string | undefined): UserRole {
   return "owner";
 }
 
+function getServiceAccount(env: EnvBindings): ServiceAccountConfig | null {
+  if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_SA_EMAIL || !env.FIREBASE_SA_PRIVATE_KEY) return null;
+  return {
+    projectId: env.FIREBASE_PROJECT_ID,
+    clientEmail: env.FIREBASE_SA_EMAIL,
+    privateKeyPem: env.FIREBASE_SA_PRIVATE_KEY.replace(/\\n/g, "\n"),
+  };
+}
+
 export const app = new Hono<{ Bindings: EnvBindings }>();
 
 app.use("*", cors());
@@ -68,14 +83,32 @@ app.get("/api/v1/health", (c) =>
     ok: true,
     service: "atithiflow-api",
     stack: "Cloudflare Worker + Hono + D1/KV + Firebase Spark",
+    liveD1: Boolean(c.env?.DB),
+    liveFirestore: Boolean(getServiceAccount(c.env ?? {})),
+    firebaseProjectId: c.env?.FIREBASE_PROJECT_ID ?? "unconfigured",
     timestamp: new Date().toISOString(),
   }),
 );
 
-app.get("/api/v1/workspace", (c) => {
+app.get("/api/v1/workspace", async (c) => {
   const role = getRoleFromHeader(c.req.header("x-role"));
+  const orgId = c.req.header("x-org-id") ?? "demo-org";
+
+  let commodities = state.commodities;
+  let kb = state.kb;
+  if (c.env?.DB) {
+    try {
+      const d1Commodities = await loadD1Commodities(c.env.DB, orgId);
+      if (d1Commodities.length > 0) commodities = d1Commodities;
+      const d1Kb = await loadD1KnowledgeArticles(c.env.DB, orgId);
+      if (d1Kb.length > 0) kb = d1Kb;
+    } catch {
+      // Fallback to seeded demo arrays if D1 tables are not yet seeded
+    }
+  }
+
   const reservations = computeEventBomReservations(state.bookings, state.catalog);
-  const forecasts = forecastCommodityDemand(state.commodities, reservations);
+  const forecasts = forecastCommodityDemand(commodities, reservations);
   const spaceMap = new Map(state.spaces.map((s) => [s.id, s.basePlateRateInr]));
 
   const scoredLeads = state.leads.map((lead) => ({
@@ -104,7 +137,7 @@ app.get("/api/v1/workspace", (c) => {
     shifts: state.shifts,
     commands: state.commands,
     attendees: state.attendees,
-    kb: state.kb,
+    kb,
     staffingRecommendation: computeStaffingRequirement(550, 75),
   });
 });
@@ -112,6 +145,7 @@ app.get("/api/v1/workspace", (c) => {
 app.post("/api/v1/crm/leads", async (c) => {
   const role = getRoleFromHeader(c.req.header("x-role"));
   if (!hasPermission(role, "manage_crm")) return c.json({ error: "Forbidden" }, 403);
+  const orgId = c.req.header("x-org-id") ?? "demo-org";
 
   const raw = await c.req.json();
   const parsed = LeadSchema.safeParse({
@@ -123,6 +157,13 @@ app.post("/api/v1/crm/leads", async (c) => {
 
   const lead: Lead = parsed.data;
   state.leads.unshift(lead);
+
+  const sa = getServiceAccount(c.env ?? {});
+  if (sa) {
+    const token = await getGoogleAccessToken(sa);
+    await firestoreUpsertDocument(sa, token, `orgs/${orgId}/leads/${lead.id}`, lead as unknown as Record<string, unknown>);
+  }
+
   const space = state.spaces.find((s) => s.id === lead.preferredSpaceId);
   return c.json({ lead, mlScore: scoreLeadConversion(lead, space?.basePlateRateInr ?? 1200) }, 201);
 });
@@ -130,6 +171,7 @@ app.post("/api/v1/crm/leads", async (c) => {
 app.post("/api/v1/crm/bookings", async (c) => {
   const role = getRoleFromHeader(c.req.header("x-role"));
   if (!hasPermission(role, "manage_crm")) return c.json({ error: "Forbidden" }, 403);
+  const orgId = c.req.header("x-org-id") ?? "demo-org";
 
   const raw = await c.req.json();
   const parsed = BookingSchema.safeParse({
@@ -155,6 +197,17 @@ app.post("/api/v1/crm/bookings", async (c) => {
   }
 
   state.bookings.unshift(candidate);
+  const sa = getServiceAccount(c.env ?? {});
+  if (sa) {
+    const token = await getGoogleAccessToken(sa);
+    await firestoreUpsertDocument(
+      sa,
+      token,
+      `orgs/${orgId}/bookings/${candidate.id}`,
+      candidate as unknown as Record<string, unknown>,
+    );
+  }
+
   return c.json({ booking: candidate, totals: calculateQuoteTotals(candidate) }, 201);
 });
 
@@ -194,6 +247,7 @@ app.get("/api/v1/ml/insights", (c) => {
 });
 
 app.post("/api/v1/hrms/punch", async (c) => {
+  const orgId = c.req.header("x-org-id") ?? "demo-org";
   const body = (await c.req.json()) as {
     staffId?: string;
     nfcBadgeUid?: string;
@@ -226,6 +280,10 @@ app.post("/api/v1/hrms/punch", async (c) => {
   };
   state.shifts.unshift(shift);
 
+  if (c.env?.DB) {
+    await recordShiftPunchD1(c.env.DB, orgId, shift);
+  }
+
   return c.json({
     ok: true,
     staff: { id: staff.id, name: staff.name, role: staff.role, portalRole: staff.portalRole },
@@ -245,7 +303,6 @@ app.patch("/api/v1/hrms/commands/:id", async (c) => {
 export default {
   fetch: app.fetch,
   async scheduled(_event: ScheduledEvent, _env: EnvBindings, _ctx: ExecutionContext) {
-    // Cron Trigger: refresh BOM reservations and expire stale tentative holds
     const now = Date.now();
     for (const booking of state.bookings) {
       if (booking.status === "tentative_hold" && booking.holdExpiresAt && Date.parse(booking.holdExpiresAt) < now) {
