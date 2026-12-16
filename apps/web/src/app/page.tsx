@@ -7,6 +7,7 @@ import {
   forecastCommodityDemand,
   hasPermission,
   type Booking,
+  type ConsentRecord,
   type PunchMethod,
   type StaffCommand,
   type UserRole,
@@ -28,7 +29,9 @@ import {
 } from "../data/seed";
 import { LeadsAndGuestsScreen, VenueCalendarScreen } from "../components/VenueModules";
 import { HrmsAndEmployeePortalScreen, InventoryAndVelocityScreen, MlIntelligenceScreen } from "../components/OpsAndMlModules";
-import { fetchWorkspaceFromApi, patchCommandStatusApi, postPunchToApi } from "../lib/apiClient";
+import { PrivacyConsentModal } from "../components/PrivacyConsent";
+import { RollingNumber, triggerHaptic } from "../components/Interactions";
+import { fetchWorkspaceFromApi, patchCommandStatusApi, postConsentToApi, postPunchToApi } from "../lib/apiClient";
 
 type NavSection = "overview" | "calendar" | "crm" | "inventory" | "ml" | "hrms";
 
@@ -42,6 +45,9 @@ export default function HomePage() {
   const [commands, setCommands] = useState(INITIAL_COMMANDS);
   const [attendees, setAttendees] = useState(INITIAL_ATTENDEES);
   const [liveConnected, setLiveConnected] = useState(false);
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+  const [consentRecord, setConsentRecord] = useState<ConsentRecord | null>(null);
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
 
   useEffect(() => {
     fetchWorkspaceFromApi(role).then((data) => {
@@ -100,6 +106,16 @@ export default function HomePage() {
     setAttendees((prev) => prev.map((a) => (a.id === id ? { ...a, checkedIn: !a.checkedIn } : a)));
   }
 
+  function handleGoogleSignIn() {
+    setSignedInEmail("ershiwa91@gmail.com");
+    if (!consentRecord) setPrivacyModalOpen(true);
+  }
+
+  function handleSaveConsent(record: ConsentRecord) {
+    setConsentRecord(record);
+    void postConsentToApi(record as unknown as Record<string, unknown>);
+  }
+
   const navItems: Array<{ id: NavSection; label: string; icon: typeof LayoutGrid; visible: boolean }> = [
     { id: "overview", label: "Overview", icon: LayoutGrid, visible: true },
     { id: "calendar", label: "Venues", icon: CalendarDays, visible: hasPermission(role, "view_beo") },
@@ -133,7 +149,10 @@ export default function HomePage() {
                 <button
                   key={mode}
                   type="button"
-                  onClick={() => setVenueMode(mode)}
+                  onClick={() => {
+                    triggerHaptic("light");
+                    setVenueMode(mode);
+                  }}
                   className={`rounded-[9px] px-2.5 py-1 text-xs font-medium capitalize transition ${
                     venueMode === mode ? "bg-white text-[#1C1C1E] shadow-xs" : "text-[#636366]"
                   }`}
@@ -149,6 +168,7 @@ export default function HomePage() {
                   key={r}
                   type="button"
                   onClick={() => {
+                    triggerHaptic("light");
                     setRole(r);
                     if (r === "staff") setActiveTab("hrms");
                   }}
@@ -159,6 +179,25 @@ export default function HomePage() {
                   {r}
                 </button>
               ))}
+            </div>
+
+            <div className="hig-btn-group">
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                className="px-3 py-1.5 text-xs font-semibold text-[#1C1C1E] hover:bg-black/5"
+              >
+                {signedInEmail ? signedInEmail : "Google Sign-In"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrivacyModalOpen(true)}
+                className={`border-l border-black/10 px-3 py-1.5 text-xs font-semibold ${
+                  consentRecord ? "text-[#15803D]" : "text-[#007AFF]"
+                }`}
+              >
+                {consentRecord ? "GDPR ✓" : "GDPR Consent"}
+              </button>
             </div>
           </div>
         </div>
@@ -193,22 +232,22 @@ export default function HomePage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="hig-card p-4">
                 <p className="text-xs text-[#636366]">Active Bookings</p>
-                <p className="text-2xl font-bold text-[#1C1C1E] mt-1">{bookings.length}</p>
-                <p className="text-[11px] text-[#34C759] font-medium mt-1">Zero double-booking conflicts</p>
+                <p className="text-2xl font-bold text-[#1C1C1E] mt-1"><RollingNumber value={bookings.length} /></p>
+                <p className="text-[11px] text-[#34C759] font-medium mt-1">Cold Store <RollingNumber value={3} suffix="°C" /> · Zero conflicts</p>
               </div>
               <div className="hig-card p-4">
                 <p className="text-xs text-[#636366]">Hot ML Leads</p>
-                <p className="text-2xl font-bold text-[#1C1C1E] mt-1">{INITIAL_LEADS.length}</p>
+                <p className="text-2xl font-bold text-[#1C1C1E] mt-1"><RollingNumber value={INITIAL_LEADS.length} /></p>
                 <p className="text-[11px] text-[#007AFF] font-medium mt-1">Preset: {venueMode.toUpperCase()}</p>
               </div>
               <div className="hig-card p-4">
                 <p className="text-xs text-[#636366]">Inventory Alerts</p>
-                <p className="text-2xl font-bold text-[#FF3B30] mt-1">{reorderCount}</p>
+                <p className="text-2xl font-bold text-[#FF3B30] mt-1"><RollingNumber value={reorderCount} /></p>
                 <p className="text-[11px] text-[#636366] mt-1">Event BOM stock locked</p>
               </div>
               <div className="hig-card p-4">
                 <p className="text-xs text-[#636366]">ML Staffing Target</p>
-                <p className="text-2xl font-bold text-[#1C1C1E] mt-1">{staffingPlan.totalRecommendedHeadcount}</p>
+                <p className="text-2xl font-bold text-[#1C1C1E] mt-1"><RollingNumber value={staffingPlan.totalRecommendedHeadcount} /></p>
                 <p className="text-[11px] text-[#636366] mt-1">{staff.filter((s) => s.onDutyToday).length} punched in today</p>
               </div>
             </div>
@@ -255,6 +294,14 @@ export default function HomePage() {
           />
         )}
       </main>
+
+      <PrivacyConsentModal
+        open={privacyModalOpen}
+        userEmail={signedInEmail ?? "owner@atithiflow.app"}
+        existingConsent={consentRecord}
+        onSaveConsent={handleSaveConsent}
+        onClose={() => setPrivacyModalOpen(false)}
+      />
 
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 backdrop-blur-xl bg-white/90 border-t border-black/10 px-2 py-1.5 flex justify-around">
         {navItems

@@ -13,6 +13,7 @@ import {
   type Space,
 } from "@atithiflow/shared";
 import { CalendarDays, CheckCircle2, AlertTriangle, Users, Sparkles } from "lucide-react";
+import { SlideToSend, triggerHaptic } from "./Interactions";
 
 const formatInr = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 
@@ -31,12 +32,25 @@ export function VenueCalendarScreen({
   const [clientName, setClientName] = useState("");
   const [guests, setGuests] = useState(250);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [shakeError, setShakeError] = useState(false);
 
   const conflict = checkSlotConflict(bookings, { spaceId, date, shift });
 
+  function triggerShake() {
+    triggerHaptic("error");
+    setShakeError(true);
+    setTimeout(() => setShakeError(false), 420);
+  }
+
   function handleQuickHold() {
+    if (!clientName.trim()) {
+      setFeedback("Enter a client name before sliding to hold this slot.");
+      triggerShake();
+      return;
+    }
     if (conflict) {
       setFeedback(`Blocked: ${conflict.eventTitle} already holds ${date} (${conflict.shift}).`);
+      triggerShake();
       return;
     }
     const space = spaces.find((s) => s.id === spaceId);
@@ -124,7 +138,7 @@ export function VenueCalendarScreen({
             ))}
           </div>
 
-          <div className="hig-btn-group">
+          <div className={`hig-btn-group ${shakeError ? "hig-shake border-[#FF3B30]" : ""}`}>
             <input
               type="text"
               placeholder="Client name..."
@@ -139,14 +153,15 @@ export function VenueCalendarScreen({
               onChange={(e) => setGuests(Number(e.target.value) || 50)}
               className="w-20 border-l border-black/10 px-2 py-2 text-sm text-center outline-none"
             />
-            <button
-              type="button"
-              onClick={handleQuickHold}
-              className="bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#0066D6]"
-            >
-              Hold Slot
-            </button>
           </div>
+        </div>
+
+        <div className="mt-3 max-w-sm">
+          <SlideToSend
+            label="Slide to Send Slot Hold Request"
+            disabled={Boolean(conflict) || !clientName.trim()}
+            onComplete={handleQuickHold}
+          />
         </div>
 
         {feedback && <p className="mt-3 text-xs font-medium text-[#007AFF]">{feedback}</p>}

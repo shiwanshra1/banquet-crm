@@ -58,5 +58,18 @@ describe("AtithiFlow Cloudflare Worker API", () => {
     expect(cmd.status).toBe(200);
     const updated = (await cmd.json()) as { command: { status: string } };
     expect(updated.command.status).toBe("acknowledged");
+
+    const consent = await app.request("/api/v1/privacy/consent", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        subjectEmail: "owner@atithiflow.app",
+        essentialOperational: true,
+        biometricOrNfcAttendance: true,
+        guestRetentionTriggers: false,
+        analyticsAndMlTelemetry: true,
+      }),
+    });
+    expect(consent.status).toBe(201);
   });
 });

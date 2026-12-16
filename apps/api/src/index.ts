@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
   BookingSchema,
+  ConsentRecordSchema,
   LeadSchema,
   PunchMethodSchema,
   calculateQuoteTotals,
@@ -21,7 +22,7 @@ import {
   type UserRole,
 } from "@atithiflow/shared";
 import { firestoreUpsertDocument, getGoogleAccessToken, type ServiceAccountConfig } from "@atithiflow/server";
-import { loadD1Commodities, loadD1KnowledgeArticles, recordShiftPunchD1 } from "./db/d1";
+import { loadD1Commodities, loadD1KnowledgeArticles, recordConsentD1, recordShiftPunchD1 } from "./db/d1";
 import {
   DEMO_ATTENDEES,
   DEMO_BOOKINGS,
@@ -298,6 +299,22 @@ app.patch("/api/v1/hrms/commands/:id", async (c) => {
   if (!cmd) return c.json({ error: "Command not found" }, 404);
   if (body.status) cmd.status = body.status;
   return c.json({ command: cmd });
+});
+
+app.post("/api/v1/privacy/consent", async (c) => {
+  const orgId = c.req.header("x-org-id") ?? "demo-org";
+  const raw = await c.req.json();
+  const parsed = ConsentRecordSchema.safeParse({
+    ...raw,
+    id: raw.id ?? `cns-${Date.now()}`,
+    acceptedAt: raw.acceptedAt ?? new Date().toISOString(),
+  });
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  if (c.env?.DB) {
+    await recordConsentD1(c.env.DB, orgId, parsed.data);
+  }
+  return c.json({ ok: true, consent: parsed.data }, 201);
 });
 
 export default {

@@ -124,3 +124,15 @@ export const EventAttendeeSchema = z.object({
   checkedIn: z.boolean().default(false),
 });
 export type EventAttendee = z.infer<typeof EventAttendeeSchema>;
+
+export const ConsentRecordSchema = z.object({
+  id: z.string(),
+  subjectEmail: z.string(),
+  essentialOperational: z.literal(true),
+  biometricOrNfcAttendance: z.boolean(),
+  guestRetentionTriggers: z.boolean(),
+  analyticsAndMlTelemetry: z.boolean(),
+  policyVersion: z.string().default("1.0-gdpr-dpdp"),
+  acceptedAt: z.string(),
+});
+export type ConsentRecord = z.infer<typeof ConsentRecordSchema>;

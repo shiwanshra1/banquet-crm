@@ -40,3 +40,17 @@ export async function patchCommandStatusApi(id: string, status: "pending" | "ack
     return null;
   }
 }
+
+export async function postConsentToApi(payload: Record<string, unknown>) {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/privacy/consent`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}

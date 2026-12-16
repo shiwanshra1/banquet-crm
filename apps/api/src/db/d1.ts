@@ -1,4 +1,4 @@
-import type { Commodity, KnowledgeArticle, ShiftAssignment } from "@atithiflow/shared";
+import type { Commodity, ConsentRecord, KnowledgeArticle, ShiftAssignment } from "@atithiflow/shared";
 
 export async function loadD1Commodities(db: D1Database, orgId: string): Promise<Commodity[]> {
   const result = await db
@@ -77,4 +77,24 @@ export async function loadD1KnowledgeArticles(db: D1Database, orgId: string): Pr
     content: row.content,
     updatedAt: row.updated_at,
   }));
+}
+
+export async function recordConsentD1(db: D1Database, orgId: string, consent: ConsentRecord): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO privacy_consents (id, org_id, subject_email, essential_operational, biometric_nfc_attendance, guest_retention_triggers, analytics_ml_telemetry, policy_version, accepted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      consent.id,
+      orgId,
+      consent.subjectEmail,
+      consent.essentialOperational ? 1 : 0,
+      consent.biometricOrNfcAttendance ? 1 : 0,
+      consent.guestRetentionTriggers ? 1 : 0,
+      consent.analyticsAndMlTelemetry ? 1 : 0,
+      consent.policyVersion,
+      consent.acceptedAt,
+    )
+    .run();
 }
