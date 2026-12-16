@@ -113,5 +113,5 @@ Designed to run inside Cloudflare Workers' 10 ms CPU budget with zero external p
 ## 6. Authentication & Security
 
 - **Primary Login:** Firebase Auth with Google Sign-In (`signInWithPopup` / redirect) — free on Spark.
-- **Custom/Staff Tokens:** Cloudflare Worker verifies Firebase ID tokens via `jose` JWKS (`packages/server`), or mints scoped custom tokens for quick staff PIN/QR clock-in flows.
-- **Firestore Rules:** Strictly enforces `orgId` tenant isolation and role checks (`owner`, `sales`, `kitchen`, `hr`).
+- **Employee Tap-In & Biometric Portal Login:** Zero-cost **NFC Badge UID (`NDEFReader` Web NFC)**, **Device Biometric Passkey (WebAuthn `navigator.credentials.get`)**, or **Kiosk Rotating QR** verified by the Cloudflare Worker, which mints a role-scoped Firebase custom token (`packages/server`) with `role: "staff"` claims.
+- **RBAC Enforcement:** Both the Cloudflare Worker API middleware and `firestore.rules` enforce strict `orgId` tenant isolation and role permissions (`owner`, `sales`, `kitchen`, `hr`, `staff`) so employees can access their timetable, punch-in logs, and live commands without accessing revenue, customer PII, or other employees' payroll.

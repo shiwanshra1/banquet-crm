@@ -1,0 +1,23 @@
+{
+  "name": "@atithiflow/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@atithiflow/server": "workspace:*",
+    "@atithiflow/shared": "workspace:*",
+    "hono": "^4.7.6"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250501.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.18",
+    "wrangler": "^4.14.0"
+  }
+}

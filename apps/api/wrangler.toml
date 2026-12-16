@@ -1,0 +1,19 @@
+name = "atithiflow-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "atithiflow-demo"
+
+# Bind free-tier D1 & KV in Cloudflare dashboard or via wrangler:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "atithiflow-ops"
+# database_id = "<your-d1-id>"
+#
+# [[kv_namespaces]]
+# binding = "KV"
+# id = "<your-kv-id>"
+
+[triggers]
+crons = ["0 */6 * * *"]
