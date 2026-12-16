@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+:root {
+  --canvas-grouped: #f2f2f7;
+  --surface-card: #ffffff;
+  --separator: #e5e5ea;
+  --label-primary: #1c1c1e;
+  --label-secondary: #636366;
+  --system-blue: #007aff;
+  --system-green: #34c759;
+  --system-orange: #ff9500;
+  --system-red: #ff3b30;
+}
+
+body {
+  background-color: var(--canvas-grouped);
+  color: var(--label-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hig-card {
+  background: var(--surface-card);
+  border: 1px solid rgba(60, 60, 67, 0.09);
+  border-radius: 18px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.hig-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: rgba(118, 118, 128, 0.12);
+  border-radius: 12px;
+}
+
+.hig-btn-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(60, 60, 67, 0.12);
+  background: #ffffff;
+  border-radius: 12px;
+  overflow: hidden;
+}
