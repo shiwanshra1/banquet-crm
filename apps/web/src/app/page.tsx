@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   computeEventBomReservations,
   computeStaffingRequirement,
@@ -28,6 +28,7 @@ import {
 } from "../data/seed";
 import { LeadsAndGuestsScreen, VenueCalendarScreen } from "../components/VenueModules";
 import { HrmsAndEmployeePortalScreen, InventoryAndVelocityScreen, MlIntelligenceScreen } from "../components/OpsAndMlModules";
+import { fetchWorkspaceFromApi, patchCommandStatusApi, postPunchToApi } from "../lib/apiClient";
 
 type NavSection = "overview" | "calendar" | "crm" | "inventory" | "ml" | "hrms";
 
@@ -40,6 +41,16 @@ export default function HomePage() {
   const [shifts, setShifts] = useState(INITIAL_SHIFTS);
   const [commands, setCommands] = useState(INITIAL_COMMANDS);
   const [attendees, setAttendees] = useState(INITIAL_ATTENDEES);
+  const [liveConnected, setLiveConnected] = useState(false);
+
+  useEffect(() => {
+    fetchWorkspaceFromApi(role).then((data) => {
+      if (data && Array.isArray(data.shifts)) {
+        setLiveConnected(true);
+        if (data.commands?.length) setCommands(data.commands);
+      }
+    });
+  }, [role]);
 
   const reservations = computeEventBomReservations(bookings, INITIAL_CATALOG);
   const forecasts = forecastCommodityDemand(INITIAL_COMMODITIES, reservations);
@@ -58,6 +69,7 @@ export default function HomePage() {
   }
 
   function handlePunchIn(staffId: string, method: PunchMethod) {
+    void postPunchToApi({ staffId, method });
     setStaff((prev) => prev.map((s) => (s.id === staffId ? { ...s, onDutyToday: true } : s)));
     setShifts((prev) => [
       {
@@ -80,6 +92,7 @@ export default function HomePage() {
   }
 
   function handleCommandStatus(id: string, status: StaffCommand["status"]) {
+    void patchCommandStatusApi(id, status);
     setCommands((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c)));
   }
 
@@ -101,7 +114,16 @@ export default function HomePage() {
       <header className="sticky top-0 z-20 backdrop-blur-xl bg-[#F2F2F7]/85 border-b border-black/5">
         <div className="mx-auto max-w-7xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-[#1C1C1E]">AtithiFlow CRM</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold tracking-tight text-[#1C1C1E]">AtithiFlow CRM</h1>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                  liveConnected ? "bg-[#34C759]/15 text-[#15803D]" : "bg-black/5 text-[#636366]"
+                }`}
+              >
+                {liveConnected ? "Live D1 + Spark" : "Offline Seed"}
+              </span>
+            </div>
             <p className="text-[11px] text-[#636366]">Banquet · Cafe · Hotel · Edge ML · Smart HRMS (Zero-Cost Spark + Cloudflare)</p>
           </div>
 
