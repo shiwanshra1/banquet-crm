@@ -32,7 +32,7 @@ import {
   DEMO_SHIFTS,
   DEMO_SPACES,
   DEMO_STAFF,
-} from "./data/demo.ts";
+} from "./data/demo";
 
 export interface EnvBindings {
   FIREBASE_PROJECT_ID?: string;

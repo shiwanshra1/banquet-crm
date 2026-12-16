@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { app } from "../src/index.ts";
+import { app } from "../src/index";
 
 describe("AtithiFlow Cloudflare Worker API", () => {
   it("returns health and ML insights", async () => {

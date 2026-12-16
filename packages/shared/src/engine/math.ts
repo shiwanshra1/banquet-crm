@@ -1,5 +1,5 @@
-import type { Booking, GuestProfile, Lead, ShiftSlot } from "../models/crm.ts";
-import type { Commodity, MenuOrPackageItem } from "../models/inventory.ts";
+import type { Booking, GuestProfile, Lead, ShiftSlot } from "../models/crm";
+import type { Commodity, MenuOrPackageItem } from "../models/inventory";
 
 /**
  * Checks whether a space + date + shift collides with any active booking.

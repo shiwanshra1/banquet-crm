@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { UserRole } from "./crm.ts";
+import type { UserRole } from "./crm";
 
 export const StaffRoleSchema = z.enum([
   "captain",

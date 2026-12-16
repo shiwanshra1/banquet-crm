@@ -8,8 +8,8 @@ import {
   forecastCommodityDemand,
   scoreLeadConversion,
   suggestDynamicPlateRate,
-} from "../src/engine/math.ts";
-import type { Booking, Commodity, Lead, MenuOrPackageItem } from "../src/index.ts";
+} from "../src/engine/math";
+import type { Booking, Commodity, Lead, MenuOrPackageItem } from "../src/index";
 
 describe("AtithiFlow shared engines", () => {
   it("prevents double-booking across morning/evening vs full_day", () => {
