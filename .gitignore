@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+dist
+.turbo
+.wrangler
+.dev.vars
+.env
+.env.local
+.env.*.local
+*.tsbuildinfo
+.DS_Store
