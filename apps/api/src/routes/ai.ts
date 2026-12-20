@@ -246,9 +246,9 @@ mcp.post('/oauth/register', async (c) => {
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 const authPage = (q: Record<string, string>, error = '') => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect AtithiFlow</title>
-<style>body{margin:0;background:#FBF8F4;color:#2B2A33;font:16px/1.5 system-ui,sans-serif}main{max-width:440px;margin:0 auto;padding:40px 20px}h1{font-size:22px}
-.card{background:#fff;border-radius:20px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.06)}input{width:100%;box-sizing:border-box;padding:14px;border:1px solid #E5E1EA;border-radius:14px;font:inherit;margin:8px 0}
-button{width:100%;padding:14px;border:0;border-radius:16px;background:#7C6FD6;color:#fff;font:600 16px system-ui}.muted{color:#76737F;font-size:14px}.err{background:#FFE6DA;padding:10px 14px;border-radius:12px}</style></head>
+<style>body{margin:0;background:#F3FAF6;color:#0F172A;font:16px/1.5 system-ui,sans-serif}main{max-width:440px;margin:0 auto;padding:40px 20px}h1{font-size:22px}
+.card{background:#fff;border-radius:20px;padding:20px;box-shadow:0 4px 16px rgba(30,136,229,.08);border:1px solid #D6E4F5}input{width:100%;box-sizing:border-box;padding:14px;border:1px solid #D6E4F5;border-radius:14px;font:inherit;margin:8px 0}
+button{width:100%;padding:14px;border:0;border-radius:16px;background:#1E88E5;color:#fff;font:600 16px system-ui}.muted{color:#56657A;font-size:14px}.err{background:#FFE4CC;padding:10px 14px;border-radius:12px}</style></head>
 <body><main><h1>Connect your property</h1><div class="card"><p class="muted">Paste the AI key from the AtithiFlow app (More → Connect Claude / ChatGPT). The AI app will only be able to <b>read</b> your figures.</p>
 ${error ? `<p class="err">${esc(error)}</p>` : ''}<form method="post">${Object.entries(q).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}
 <input name="ai_key" placeholder="afk_…" autocomplete="off" required><button>Allow read-only access</button></form></div></main></body></html>`;
