@@ -1,0 +1,19 @@
+// AtithiFlow API on Cloudflare Workers (Free plan). Create the D1 database once:
+//   wrangler d1 create atithiflow        → paste database_id below
+// Then: wrangler d1 migrations apply atithiflow --remote && wrangler deploy   (see README.md)
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "atithiflow-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Release expired holds every 15 minutes.
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": {
+    "FIREBASE_PROJECT_ID": "REPLACE_WITH_FIREBASE_PROJECT_ID",
+    "AUTH_DEV_BYPASS": "0"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "atithiflow", "database_id": "REPLACE_WITH_D1_ID", "migrations_dir": "migrations" }
+  ]
+}
