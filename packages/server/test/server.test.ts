@@ -1,16 +1,29 @@
-import { describe, expect, it } from "vitest";
-import { assertPermission } from "../src/index";
+import { describe, expect, it } from 'vitest';
+import { SignJWT, exportJWK, generateKeyPair, createLocalJWKSet } from 'jose';
+import { parseDevToken, verifyFirebaseIdToken } from '../src';
 
-describe("@atithiflow/server RBAC guard", () => {
-  it("allows owner full permissions and restricts staff to self-service", () => {
-    expect(() => assertPermission({ uid: "u1", orgId: "o1", role: "owner" }, "view_financials")).not.toThrow();
-    expect(() =>
-      assertPermission({ uid: "u2", orgId: "o1", role: "staff", staffId: "stf-1" }, "staff_self_service"),
-    ).not.toThrow();
-    expect(() =>
-      assertPermission({ uid: "u2", orgId: "o1", role: "staff", staffId: "stf-1" }, "view_financials"),
-    ).toThrow(/Forbidden/);
-    expect(() => assertPermission({ uid: "u3", orgId: "o1", role: "kitchen" }, "manage_inventory")).not.toThrow();
-    expect(() => assertPermission({ uid: "u3", orgId: "o1", role: "kitchen" }, "manage_hrms")).toThrow(/Forbidden/);
+describe('verifyFirebaseIdToken', () => {
+  it('accepts a token for this project and rejects another project', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('RS256');
+    const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
+    const keys = createLocalJWKSet({ keys: [jwk] });
+    const sign = (aud: string) =>
+      new SignJWT({ email: 'a@b.in' })
+        .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+        .setIssuer(`https://securetoken.google.com/${aud}`)
+        .setAudience(aud)
+        .setSubject('uid123')
+        .setIssuedAt()
+        .setExpirationTime('1h')
+        .sign(privateKey);
+    await expect(verifyFirebaseIdToken(await sign('atithi'), 'atithi', keys)).resolves.toMatchObject({ uid: 'uid123', email: 'a@b.in' });
+    await expect(verifyFirebaseIdToken(await sign('other'), 'atithi', keys)).rejects.toThrow();
+  });
+});
+
+describe('parseDevToken', () => {
+  it('parses only the dev format', () => {
+    expect(parseDevToken('dev:owner1:o@x.in')).toEqual({ uid: 'owner1', email: 'o@x.in', name: 'o' });
+    expect(parseDevToken('eyJhbGciOi')).toBeNull();
   });
 });
