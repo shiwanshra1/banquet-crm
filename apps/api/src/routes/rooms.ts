@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { RoomInput, StayExtra, StayInput, addDays, daysBetween, gstBreakup, invoiceNumber, quoteStay, roomGstPercent, todayIST, type MealPlan, type Season } from '@atithi/shared';
+import { RoomInput, StayExtra, StayInput, addDays, daysBetween, gstBreakup, invoiceNumber, quoteStay, roomGstPercent, todayIST, type Season } from '@atithi/shared';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { all, audit, first, newId, nowIso, setClause } from '../lib/db';
