@@ -1,0 +1,17 @@
+import type { Caller } from '@atithi/server';
+import type { Role } from '@atithi/shared';
+
+export interface Env {
+  DB: D1Database;
+  FIREBASE_PROJECT_ID: string;
+  /** "1" accepts `Bearer dev:<uid>:<email>`. Never set in production. */
+  AUTH_DEV_BYPASS?: string;
+}
+
+export interface Vars {
+  caller: Caller;
+  orgId: string;
+  role: Role;
+}
+
+export type AppEnv = { Bindings: Env; Variables: Vars };
