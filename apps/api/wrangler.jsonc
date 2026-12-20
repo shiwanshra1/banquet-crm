@@ -1,5 +1,4 @@
 // AtithiFlow API on Cloudflare Workers (Free plan). Create the D1 database once:
-//   wrangler d1 create atithiflow        → paste database_id below
 // Then: wrangler d1 migrations apply atithiflow --remote && wrangler deploy   (see README.md)
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
@@ -7,13 +6,14 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
-  // Release expired holds every 15 minutes.
-  "triggers": { "crons": ["*/15 * * * *"] },
+  // No cron: the free plan allows only 5 per account. Expired holds are released whenever
+  // bookings or the dashboard are read, and before any new booking is written.
+  "triggers": { "crons": [] },
   "vars": {
     "FIREBASE_PROJECT_ID": "banquet-crm-1fae2",
     "AUTH_DEV_BYPASS": "0"
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "atithiflow", "database_id": "REPLACE_WITH_D1_ID", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "atithiflow", "database_id": "121768d4-d531-446a-b67b-00806ebcd002", "migrations_dir": "migrations" }
   ]
 }
