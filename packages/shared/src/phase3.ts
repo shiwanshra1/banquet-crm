@@ -39,7 +39,8 @@ export type OutletType = (typeof OUTLET_TYPES)[number];
 export const OutletInput = z.object({
   name: z.string().trim().min(2).max(60),
   type: z.enum(OUTLET_TYPES),
-  sharesWith: id.optional().nullable(),
+  /** Another outlet's id, or "#0", "#1"… for one created in the same request. */
+  sharesWith: z.string().min(2).max(64).optional().nullable(),
   monthlyTargetPaise: paise.default(0),
 });
 export const OutletUpdate = OutletInput.partial().extend({ active: z.boolean().optional() });
