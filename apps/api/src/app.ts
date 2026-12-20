@@ -18,6 +18,8 @@ import { enquiries } from './routes/enquiries';
 import { stock } from './routes/stock';
 import { hotel } from './routes/hotel';
 import { command, group, pub } from './routes/command';
+import { download, io } from './routes/io';
+import { ai, mcp, setInternalApp } from './routes/ai';
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -26,6 +28,9 @@ export function createApp() {
 
   // Public pages behind QR codes: read-only menu and guest feedback. No login, no personal data shown.
   app.route('/p', pub);
+  // One-time Excel/CSV download links, and the Claude / ChatGPT connector (MCP + OAuth) at the root.
+  app.route('/x', download);
+  app.route('/', mcp);
 
   app.get('/v1/health', (c) => c.json({ ok: true, service: 'atithiflow-api', at: new Date().toISOString() }));
 
@@ -51,6 +56,8 @@ export function createApp() {
   app.route('/v1/hotel', hotel);
   app.route('/v1/command', command);
   app.route('/v1/group', group);
+  app.route('/v1/io', io);
+  app.route('/v1/ai', ai);
 
   app.notFound((c) => c.json(errorBody('not_found', 'No such route.'), 404));
   app.onError((err, c) => {
@@ -60,5 +67,6 @@ export function createApp() {
     console.error('Unhandled', err instanceof Error ? `${err.name}: ${err.message}` : typeof err);
     return c.json(errorBody('server_error', 'Something went wrong. Please try again.'), 500);
   });
+  setInternalApp(app);
   return app;
 }
