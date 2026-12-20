@@ -1,23 +1,27 @@
 {
-  "name": "@atithiflow/api",
-  "version": "0.1.0",
+  "name": "@atithi/api",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --port 8787",
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
-    "@atithiflow/server": "workspace:*",
-    "@atithiflow/shared": "workspace:*",
-    "hono": "^4.7.6"
+    "@atithi/server": "workspace:*",
+    "@atithi/shared": "workspace:*",
+    "hono": "~5.0.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250501.0",
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/node": "^22.20.8",
     "typescript": "~5.9.3",
-    "vitest": "^4.0.18",
-    "wrangler": "^4.14.0"
+    "vitest": "^5.1.2",
+    "wrangler": "~4.176.0"
   }
 }
