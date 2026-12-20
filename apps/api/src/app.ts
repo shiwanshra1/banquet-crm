@@ -14,6 +14,8 @@ import { org, orgsOpen } from './routes/orgs';
 import { insights, reports } from './routes/reports';
 import { customers, rooms } from './routes/rooms';
 import { team } from './routes/team';
+import { enquiries } from './routes/enquiries';
+import { stock } from './routes/stock';
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -39,6 +41,8 @@ export function createApp() {
   app.route('/v1/insights', insights);
   // Phase 3
   app.route('/v1/team', team);
+  app.route('/v1/enquiries', enquiries);
+  app.route('/v1/stock', stock);
 
   app.notFound((c) => c.json(errorBody('not_found', 'No such route.'), 404));
   app.onError((err, c) => {
