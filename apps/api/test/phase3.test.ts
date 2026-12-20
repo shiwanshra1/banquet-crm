@@ -1,0 +1,136 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { addDays, todayIST } from '@atithi/shared';
+import { createApp } from '../src/app';
+import type { Env } from '../src/env';
+import { makeD1 } from './d1';
+
+const app = createApp();
+let env: Env;
+let orgId = '';
+const D = (n: number) => addDays(todayIST(), n);
+
+const OWNER = 'dev:own3:owner3@hotel.in';
+const GM = 'dev:gm3:gm@hotel.in';
+const DESK = 'dev:desk3:desk@hotel.in';
+const NEWBIE = 'dev:new3:new@hotel.in';
+const PRE = 'dev:pre3:pre@hotel.in';
+
+async function call(token: string, method: string, path: string, body?: unknown, extra: Record<string, string> = {}) {
+  const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${token}`, ...extra };
+  if (orgId) headers['x-org-id'] = orgId;
+  const res = await app.request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, env);
+  const json = (await res.json().catch(() => ({}))) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- test convenience
+  return { status: res.status, json };
+}
+
+beforeAll(async () => {
+  env = { DB: await makeD1(), FIREBASE_PROJECT_ID: 'test', AUTH_DEV_BYPASS: '1' };
+  orgId = (await call(OWNER, 'POST', '/v1/orgs', { name: 'Hotel Sunrise', venueType: 'unified', city: 'Udaipur', gstPercent: 5, spaces: [] })).json.id;
+});
+
+describe('joining with owner approval', () => {
+  let code = '';
+  it('gives a permanent property code', async () => {
+    code = (await call(OWNER, 'GET', '/v1/org/join-code')).json.code;
+    expect(code).toMatch(/^[A-Z0-9]{8}$/);
+    expect((await call(OWNER, 'GET', '/v1/org/join-code')).json.code).toBe(code);
+  });
+
+  it('a join request waits; the owner approves with a different role', async () => {
+    const r = await call(NEWBIE, 'POST', '/v1/orgs/join-request', { code, role: 'manager', note: 'Night shift' });
+    expect(r.json.status).toBe('pending');
+    expect((await call(NEWBIE, 'POST', '/v1/orgs/join-request', { code, role: 'manager' })).status).toBe(409);
+    expect((await call(NEWBIE, 'GET', '/v1/org')).status).toBe(403); // not in yet
+    const list = await call(OWNER, 'GET', '/v1/org/join-requests');
+    expect(list.json.requests).toHaveLength(1);
+    const d = await call(OWNER, 'POST', `/v1/org/join-requests/${list.json.requests[0].id}/decide`, { approve: true, role: 'front_desk' });
+    expect(d.json.role).toBe('front_desk');
+    const me = await call(NEWBIE, 'GET', '/v1/org');
+    expect(me.json.role).toBe('front_desk');
+    expect(me.json.perms).toContain('rooms.manage');
+    expect(me.json.perms).not.toContain('reports.view');
+  });
+
+  it('pre-approved emails join at once', async () => {
+    await call(OWNER, 'POST', '/v1/org/preapproved', { email: 'gm@hotel.in', role: 'manager' });
+    const r = await call(GM, 'POST', '/v1/orgs/join-request', { code, role: 'waiter' });
+    expect(r.json.status).toBe('approved');
+    expect(r.json.role).toBe('manager');
+    await call(OWNER, 'POST', '/v1/org/preapproved', { email: 'pre@hotel.in', role: 'front_desk' });
+    await call(PRE, 'POST', '/v1/orgs/join-request', { code, role: 'waiter' });
+    await call(OWNER, 'POST', '/v1/org/preapproved', { email: 'desk@hotel.in', role: 'front_desk' });
+    await call(DESK, 'POST', '/v1/orgs/join-request', { code, role: 'front_desk' });
+  });
+
+  it('a manager cannot make managers; custom permissions and instant removal work', async () => {
+    expect((await call(GM, 'PATCH', '/v1/org/members/pre3', { role: 'manager' })).status).toBe(403);
+    expect((await call(GM, 'PATCH', '/v1/org/members/pre3', { perms: ['pos.use', 'enquiry.log'] })).status).toBe(200);
+    const me = await call(PRE, 'GET', '/v1/org');
+    expect(me.json.perms).toEqual(['pos.use', 'enquiry.log']);
+    expect((await call(OWNER, 'DELETE', '/v1/org/members/pre3')).status).toBe(200);
+    expect((await call(PRE, 'GET', '/v1/org')).status).toBe(403);
+    expect((await call(OWNER, 'DELETE', '/v1/org/members/own3')).status).toBe(409); // last owner stays
+  });
+});
+
+describe('setup and outlets', () => {
+  it('saves the property profile and outlets that share a kitchen', async () => {
+    expect((await call(OWNER, 'PATCH', '/v1/org', { legalName: 'Sunrise Hospitality Pvt Ltd', pincode: '313001', starRating: 3, checkInTime: '13:00' })).status).toBe(200);
+    expect((await call(OWNER, 'PATCH', '/v1/org', { pincode: '31300' })).status).toBe(400);
+    const r = await call(OWNER, 'POST', '/v1/org/outlets', { outlets: [{ name: 'Rasoi Restaurant', type: 'restaurant' }, { name: 'Chai Cafe', type: 'cafe', sharesWith: '#0' }] });
+    expect(r.json.ids).toHaveLength(2);
+    const o = await call(OWNER, 'GET', '/v1/org');
+    expect(o.json.org.legalName).toBe('Sunrise Hospitality Pvt Ltd');
+    expect(o.json.setup.steps.find((s: { step: string }) => s.step === 'outlets').done).toBe(true);
+    const outlets = (await call(DESK, 'GET', '/v1/org/outlets')).json.outlets;
+    expect(outlets[1].sharesWith).toBe(r.json.ids[0]);
+  });
+});
+
+describe('team: approvals, leave, advances, petty cash, PIN', () => {
+  let staffId = '';
+  it('leave goes to the approvals inbox; the requester cannot approve it', async () => {
+    staffId = (await call(OWNER, 'POST', '/v1/hr/staff', { name: 'Desk Dev', title: 'Front desk', payType: 'monthly', ratePaise: 1_800_000, uid: 'desk3' })).json.id;
+    const l = await call(DESK, 'POST', '/v1/team/leave', { fromDate: D(3), toDate: D(4), kind: 'casual', reason: 'Family function' });
+    expect(l.status).toBe(201);
+    const inbox = await call(GM, 'GET', '/v1/team/approvals');
+    expect(inbox.json.approvals[0].kind).toBe('leave');
+    expect((await call(DESK, 'GET', '/v1/team/approvals')).status).toBe(403);
+    expect((await call(GM, 'POST', `/v1/team/approvals/${l.json.approvalId}/decide`, { approve: true })).json.status).toBe('approved');
+    expect((await call(DESK, 'GET', '/v1/team/leave')).json.leave[0].status).toBe('approved');
+  });
+
+  it('approved advances come off payroll', async () => {
+    const month = todayIST().slice(0, 7);
+    const a = await call(OWNER, 'POST', '/v1/team/advances', { staffId, amountPaise: 500_000, deductMonth: month });
+    await call(OWNER, 'POST', `/v1/team/approvals/${a.json.approvalId}/decide`, { approve: true });
+    const p = await call(OWNER, 'GET', `/v1/hr/payroll?month=${month}`);
+    const row = p.json.rows.find((r: { staffId: string }) => r.staffId === staffId);
+    expect(row.advancePaise).toBe(500_000);
+    expect(row.netPaise).toBe(Math.max(0, row.payPaise - 500_000));
+  });
+
+  it('petty cash over the limit needs approval', async () => {
+    const small = await call(DESK, 'POST', '/v1/team/expenses', { category: 'stationery', amountPaise: 15_000 });
+    expect(small.json.status).toBe('approved');
+    const big = await call(DESK, 'POST', '/v1/team/expenses', { category: 'repairs', amountPaise: 900_000, paidTo: 'Electrician' });
+    expect(big.json.status).toBe('pending');
+  });
+
+  it('a shared phone records who did it by PIN', async () => {
+    await call(DESK, 'PUT', `/v1/team/staff/${staffId}/pin`, { pin: '4321' });
+    expect((await call(DESK, 'POST', '/v1/team/pin-check', {}, { 'x-staff-pin': `${staffId}:1111` })).status).toBe(403);
+    expect((await call(DESK, 'POST', '/v1/team/pin-check', {}, { 'x-staff-pin': `${staffId}:4321` })).json.name).toBe('Desk Dev');
+    await call(DESK, 'POST', '/v1/team/handover', { department: 'front_desk', note: 'Room 204 wants late checkout', cashPaise: 1_250_000 }, { 'x-staff-pin': `${staffId}:4321` });
+    expect((await call(GM, 'GET', '/v1/team/handover')).json.notes[0].byName).toBe('Desk Dev');
+  });
+
+  it('shows the staff board and a readable activity feed', async () => {
+    await call(OWNER, 'PATCH', `/v1/team/staff/${staffId}`, { department: 'front_desk', assignment: 'Lobby, day shift' });
+    const b = await call(GM, 'GET', '/v1/team/board');
+    expect(b.json.board[0].assignment).toBe('Lobby, day shift');
+    expect(b.json.byDept.front_desk.total).toBe(1);
+    const feed = await call(OWNER, 'GET', '/v1/team/activity');
+    expect(feed.json.activity.some((a: { summary: string }) => a.summary.startsWith('Approved'))).toBe(true);
+  });
+});
