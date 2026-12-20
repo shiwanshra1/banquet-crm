@@ -21,3 +21,4 @@ export * from './motion/SlideToConfirm';
 export * from './motion/SuccessCheck';
 export * from './motion/useShake';
 export { tap } from './tap';
+export * from './Charts';
