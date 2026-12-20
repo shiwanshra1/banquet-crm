@@ -1,0 +1,102 @@
+import { useState } from 'react';
+import { Linking, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { LEAD_STAGES } from '@atithi/shared';
+import { AppText, BigButton, Card, ChipPicker, Divider, ErrorBanner, Icon, KeyValue, ListRow, Loading, Screen, Sheet, StatusBadge, TextField, TierBadge } from '@/components';
+import { color } from '@/theme';
+import { api } from '@/lib/api';
+import { invalidate, useApi } from '@/lib/store';
+import { dateLabel, EVENT_LABEL, formatINR, SLOT_LABEL, SOURCE_LABEL, STAGE_LABEL } from '@/lib/format';
+import { useSubmit } from '@/lib/useSubmit';
+import type { LeadWithScore } from '@/lib/types';
+
+const LOST = ['Price too high', 'Date not available', 'Chose another venue', 'Event cancelled', 'No response'];
+
+/** One lead: score and why, quick contact, move through stages, turn into a booking. */
+export default function LeadDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { data, error, loading, refresh } = useApi<{ lead: LeadWithScore; bookings: { id: string; date: string; slot: string; status: string; title: string }[] }>(`/v1/leads/${id}`);
+  const { run } = useSubmit();
+  const [lostOpen, setLostOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const l = data?.lead;
+
+  const setStage = async (stage: string, lostReason?: string) => {
+    const ok = await run(() => api.patch(`/v1/leads/${id}`, { stage, lostReason }), `Moved to ${STAGE_LABEL[stage]}`);
+    if (ok) {
+      invalidate('/v1/leads', '/v1/dashboard');
+      setLostOpen(false);
+    }
+  };
+  const message = l
+    ? `Namaste ${l.name.split(' ')[0]} ji, thank you for your enquiry${l.eventDate ? ` for ${dateLabel(l.eventDate, true)}` : ''}. When can you visit to see the venue?`
+    : '';
+
+  return (
+    <Screen title={l?.name ?? 'Lead'} subtitle={l ? `${EVENT_LABEL[l.eventType]} · ${SOURCE_LABEL[l.source]}` : undefined} onRefresh={refresh}>
+      <ErrorBanner error={error} onRetry={refresh} />
+      {loading && !l ? <Loading /> : null}
+      {l ? (
+        <>
+          <Card green>
+            <View className="flex-row items-center gap-3">
+              <View className="flex-1">
+                <AppText variant="tag" tone="muted" caps>Chance to book</AppText>
+                <AppText variant="display" weight="bold">{l.score.score}%</AppText>
+              </View>
+              <TierBadge tier={l.score.tier} />
+            </View>
+            {l.score.reasons.map((r) => (
+              <View key={r} className="flex-row items-center gap-2 py-0.5">
+                <Icon name="circle-small" size={20} color={color.inkMuted} />
+                <AppText variant="caption" tone="muted">{r}</AppText>
+              </View>
+            ))}
+          </Card>
+          <View className="flex-row gap-3">
+            <View className="flex-1"><BigButton variant="soft" icon="phone-outline" label="Call" onPress={() => void Linking.openURL(`tel:${l.phone}`)} /></View>
+            <View className="flex-1"><BigButton variant="soft" icon="whatsapp" label="WhatsApp" onPress={() => void Linking.openURL(`https://wa.me/91${l.phone}?text=${encodeURIComponent(message)}`)} /></View>
+          </View>
+          <Card title="Details">
+            <KeyValue k="Phone" v={`+91 ${l.phone}`} />
+            <AppText variant="caption" weight="bold" tone="primary" onPress={() => router.push(`/customer/${l.phone}`)}>Guest history →</AppText>
+            <KeyValue k="Date" v={l.eventDate ? `${dateLabel(l.eventDate, true)}${l.dateFlexible ? ' (flexible)' : ''}` : 'Not fixed'} />
+            <KeyValue k="Slot" v={l.slot ? SLOT_LABEL[l.slot]! : '—'} />
+            <KeyValue k="Guests" v={l.guests ? String(l.guests) : '—'} />
+            <KeyValue k="Budget" v={l.budgetPaise ? formatINR(l.budgetPaise) : '—'} />
+            {l.firstResponseMinutes !== undefined ? <KeyValue k="First reply" v={l.firstResponseMinutes < 60 ? `${l.firstResponseMinutes} min` : `${Math.round(l.firstResponseMinutes / 60)} h`} /> : null}
+            {l.notes ? (
+              <>
+                <Divider />
+                <AppText variant="caption" tone="muted" className="pt-2">{l.notes}</AppText>
+              </>
+            ) : null}
+          </Card>
+          <Card title="Stage">
+            <ChipPicker
+              options={LEAD_STAGES.filter((s) => s !== 'won').map((s) => ({ value: s, label: STAGE_LABEL[s]! }))}
+              value={l.stage === 'won' ? undefined : l.stage}
+              onChange={(s) => (s === 'lost' ? setLostOpen(true) : void setStage(s))}
+            />
+            {l.stage === 'lost' && l.lostReason ? <AppText variant="caption" tone="danger" className="mt-2">Lost: {l.lostReason}</AppText> : null}
+          </Card>
+          {data.bookings.length ? (
+            <Card title="Bookings">
+              {data.bookings.map((b) => (
+                <ListRow key={b.id} icon="calendar-check" title={b.title} subtitle={`${dateLabel(b.date)} · ${SLOT_LABEL[b.slot]}`} right={<StatusBadge status={b.status} />} onPress={() => router.push(`/booking/${b.id}`)} />
+              ))}
+            </Card>
+          ) : null}
+          {l.stage !== 'won' && l.stage !== 'lost' ? (
+            <BigButton icon="calendar-plus" label="Hold a date / book" onPress={() => router.push(`/booking/new?leadId=${l.id}`)} testID="book-lead" />
+          ) : null}
+        </>
+      ) : null}
+      <Sheet visible={lostOpen} onClose={() => setLostOpen(false)} title="Why was it lost?">
+        <ChipPicker options={LOST.map((r) => ({ value: r, label: r }))} value={reason} onChange={setReason} />
+        <TextField label="Or type a reason" value={LOST.includes(reason) ? '' : reason} onChangeText={setReason} />
+        <BigButton variant="danger" icon="close-circle-outline" label="Mark as lost" onPress={() => void setStage('lost', reason || 'Not given')} />
+      </Sheet>
+    </Screen>
+  );
+}
