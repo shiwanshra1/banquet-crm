@@ -22,6 +22,13 @@ export function configureApi(o: { getToken: () => Promise<string | null>; getOrg
 }
 export const currentOrg = () => getOrg();
 
+/** Shared phone: who is using it right now ("staffId:pin"), sent with every request. Cleared on sign-out. */
+let staffPin: { id: string; name: string; pin: string } | null = null;
+export const setStaffPin = (p: { id: string; name: string; pin: string } | null) => {
+  staffPin = p;
+};
+export const currentStaff = () => staffPin;
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = await getToken();
   const headers: Record<string, string> = { accept: 'application/json' };
@@ -29,6 +36,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (token) headers.authorization = `Bearer ${token}`;
   const org = getOrg();
   if (org) headers['x-org-id'] = org;
+  if (staffPin) headers['x-staff-pin'] = `${staffPin.id}:${staffPin.pin}`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15_000);
   let res: Response;
