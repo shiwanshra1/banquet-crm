@@ -16,11 +16,16 @@ import { customers, rooms } from './routes/rooms';
 import { team } from './routes/team';
 import { enquiries } from './routes/enquiries';
 import { stock } from './routes/stock';
+import { hotel } from './routes/hotel';
+import { command, group, pub } from './routes/command';
 
 export function createApp() {
   const app = new Hono<AppEnv>();
   // The Android app is not a browser, so CORS only matters for the Phase 2 web console.
   app.use('/v1/*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type', 'x-org-id', 'x-staff-pin'], allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'], maxAge: 600 }));
+
+  // Public pages behind QR codes: read-only menu and guest feedback. No login, no personal data shown.
+  app.route('/p', pub);
 
   app.get('/v1/health', (c) => c.json({ ok: true, service: 'atithiflow-api', at: new Date().toISOString() }));
 
@@ -43,6 +48,9 @@ export function createApp() {
   app.route('/v1/team', team);
   app.route('/v1/enquiries', enquiries);
   app.route('/v1/stock', stock);
+  app.route('/v1/hotel', hotel);
+  app.route('/v1/command', command);
+  app.route('/v1/group', group);
 
   app.notFound((c) => c.json(errorBody('not_found', 'No such route.'), 404));
   app.onError((err, c) => {
