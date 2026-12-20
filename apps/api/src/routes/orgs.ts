@@ -6,7 +6,7 @@ import {
 import type { AppEnv } from '../env';
 import { all, audit, first, inviteCode, jsonArr, newId, nowIso, setClause } from '../lib/db';
 import { ApiError, notFound, parse, parsePatch } from '../lib/errors';
-import { has, requireOrg, requirePerm } from '../middleware/auth';
+import { requireOrg, requirePerm } from '../middleware/auth';
 import { z } from 'zod';
 
 /** Routes that do not need a current property: create one, or join one with a code. */
