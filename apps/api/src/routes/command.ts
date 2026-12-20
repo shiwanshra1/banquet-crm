@@ -233,14 +233,14 @@ group.get('/', async (c) => {
 // ── Public pages (no login): QR menu and guest feedback ───────────────────
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
-<style>:root{--bg:#FBF8F4;--card:#fff;--ink:#2B2A33;--muted:#76737F;--brand:#7C6FD6;--soft:#EFEBFF;--mint:#DDF3E8;--peach:#FFE6DA}
+<style>:root{--bg:#F3FAF6;--card:#fff;--ink:#0F172A;--muted:#56657A;--brand:#1E88E5;--soft:#E8F1FC;--mint:#D5F0E0;--peach:#FFE4CC}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:560px;margin:0 auto;padding:24px 16px 48px}h1{font-size:24px;margin:0 0 4px}h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:28px 0 8px}
-.card{background:var(--card);border-radius:18px;padding:14px 16px;margin:8px 0;box-shadow:0 1px 3px rgba(43,42,51,.06);display:flex;justify-content:space-between;gap:12px}
+.card{background:var(--card);border-radius:20px;padding:14px 16px;margin:8px 0;border:1px solid #D6E4F5;box-shadow:0 4px 16px rgba(30,136,229,.08);display:flex;justify-content:space-between;gap:12px}
 .dot{display:inline-block;width:10px;height:10px;border:1.5px solid #2E9D6A;border-radius:2px;margin-right:8px;position:relative;top:1px}.dot.nv{border-color:#C8553D}
 .price{font-weight:600;white-space:nowrap}.muted{color:var(--muted);font-size:14px}
 .stars{display:flex;gap:8px;margin:16px 0}.stars label{flex:1}.stars input{display:none}.stars span{display:block;text-align:center;padding:14px 0;border-radius:14px;background:var(--soft);font-size:22px;cursor:pointer}
-.stars input:checked+span{background:var(--brand);color:#fff}textarea,input[type=tel],select{width:100%;padding:12px;border-radius:14px;border:1px solid #E5E1EA;font:inherit;background:#fff;margin:6px 0}
+.stars input:checked+span{background:var(--brand);color:#fff}textarea,input[type=tel],select{width:100%;padding:12px;border-radius:14px;border:1px solid #D6E4F5;font:inherit;background:#fff;margin:6px 0}
 button{width:100%;padding:14px;border:0;border-radius:16px;background:var(--brand);color:#fff;font:600 16px system-ui;margin-top:12px}.ok{background:var(--mint);padding:16px;border-radius:18px}</style></head><body><main>${body}</main></body></html>`;
 
 export const pub = new Hono<AppEnv>();
