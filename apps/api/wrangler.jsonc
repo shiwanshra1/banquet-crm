@@ -10,7 +10,7 @@
   // Release expired holds every 15 minutes.
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
-    "FIREBASE_PROJECT_ID": "REPLACE_WITH_FIREBASE_PROJECT_ID",
+    "FIREBASE_PROJECT_ID": "banquet-crm-1fae2",
     "AUTH_DEV_BYPASS": "0"
   },
   "d1_databases": [
