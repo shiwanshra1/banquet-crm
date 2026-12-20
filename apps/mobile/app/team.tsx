@@ -1,45 +1,60 @@
 import { useState } from 'react';
 import { Share, View } from 'react-native';
-import { ROLE_LABEL, ROLES, type Role } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, ListRow, Loading, Screen, Sheet } from '@/components';
+import { router } from 'expo-router';
+import { canAssignRole, PERMISSION_LABEL, PERMISSIONS, permissionsOf, ROLE_LABEL, ROLES, type Permission, type Role } from '@atithi/shared';
+import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, ListRow, Loading, QrCode, Screen, Segmented, Sheet, SwitchRow, TextField } from '@/components';
+import { pastel } from '@/theme';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
 import { dateLabel } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
-import type { Member } from '@/lib/types';
+import { DEPARTMENTS } from '@atithi/shared';
+import { DEPT_LABEL } from '@/lib/labels3';
+import type { Member3, Outlet } from '@/lib/types3';
 
 const ROLE_HINT: Record<Role, string> = {
-  owner: 'Everything, including money and team',
-  sales: 'Leads, bookings, payments',
-  kitchen: 'Events and stock — no money',
-  hr: 'Staff and guest lists (HR tools in Phase 2)',
-  staff: 'Events and guest check-in',
+  owner: 'Everything, including money, team and AI access',
+  manager: 'Runs the property; approves requests; no AI connector',
+  sales: 'Leads, bookings, payments, enquiries',
+  front_desk: 'Rooms, check-in/out, guest bills, enquiries',
+  captain: 'Restaurant floor, orders, tables',
+  waiter: 'Takes orders only',
+  kitchen: 'Kitchen orders, events and stock — no money',
+  store: 'Stock in/out, transfers, purchase orders',
+  housekeeping: 'Room cleaning board and repairs',
+  maintenance: 'Repair tickets',
+  accounts: 'Money, GST, payroll and reports',
+  hr: 'Staff, attendance, leave, payroll',
+  staff: 'Their own day, tasks and check-in',
 };
 
-export default function Team() {
-  const { org } = useSession();
-  const { user } = useAuth();
-  const { data } = useApi<{ members: Member[] }>('/v1/org/members');
-  const { data: inv } = useApi<{ invites: { code: string; role: Role; expiresAt: string }[] }>('/v1/org/invites');
-  const { run, busy } = useSubmit();
-  const [role, setRole] = useState<Exclude<Role, 'owner'>>('sales');
-  const [edit, setEdit] = useState<Member | null>(null);
-  const [newRole, setNewRole] = useState<Role>('sales');
+type Edit = { m: Member3; role: Role; dept: string; outlets: string[] | null; custom: boolean; perms: Permission[] };
 
-  const share = (code: string, r: Role) =>
-    void Share.share({ message: `Join ${org?.name} on AtithiFlow as ${ROLE_LABEL[r]}.\n1. Install the app\n2. Sign in\n3. Tap "Join with a team code" and enter: ${code}\n(The code works once, for 7 days.)` });
-  const invite = async () => {
-    const r = await run(() => api.post<{ code: string; role: Role }>('/v1/org/invites', { role }));
-    if (r) {
-      invalidate('/v1/org/invites');
-      share(r.code, r.role);
-    }
+/** Who is in the team, what they can see, how new people join (code / QR / pre-approved email). */
+export default function Team() {
+  const { org, role: myRole } = useSession();
+  const { user } = useAuth();
+  const [tab, setTab] = useState<'people' | 'join'>('people');
+  const { data } = useApi<{ members: Member3[] }>('/v1/org/members');
+  const { data: jc } = useApi<{ code: string; name?: string }>('/v1/org/join-code');
+  const { data: pre } = useApi<{ preapproved: { email: string; role: Role; department: string; usedAt?: string }[] }>('/v1/org/preapproved');
+  const { data: ol } = useApi<{ outlets: Outlet[] }>('/v1/org/outlets');
+  const { run, busy, fields } = useSubmit();
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [newPre, setNewPre] = useState<{ email: string; role: Role; department?: string } | null>(null);
+  const outlets = ol?.outlets.filter((o) => o.active) ?? [];
+  const assignable = ROLES.filter((r) => myRole && canAssignRole(myRole, r));
+
+  const shareCode = (code: string) =>
+    void Share.share({ message: `Join ${org?.name} on AtithiFlow.\n1. Install the app and sign in with Google\n2. Tap “Join a property”\n3. Enter the property code: ${code}\nThe owner will approve you.` });
+  const resetCode = async () => {
+    if (await run(() => api.post('/v1/org/join-code/reset'), 'New code made — the old one stops working')) invalidate('/v1/org/join-code');
   };
-  const changeRole = async () => {
+  const save = async () => {
     if (!edit) return;
-    const ok = await run(() => api.patch(`/v1/org/members/${edit.uid}`, { role: newRole }), 'Role changed');
+    const ok = await run(() => api.patch(`/v1/org/members/${edit.m.uid}`, { role: edit.role, department: edit.dept, outlets: edit.outlets, perms: edit.custom ? edit.perms : null }), 'Saved');
     if (ok) {
       invalidate('/v1/org/members');
       setEdit(null);
@@ -47,42 +62,120 @@ export default function Team() {
   };
   const remove = async () => {
     if (!edit) return;
-    const ok = await run(() => api.del(`/v1/org/members/${edit.uid}`), 'Removed from team');
-    if (ok) {
+    if (await run(() => api.del(`/v1/org/members/${edit.m.uid}`), 'Removed — they lost access right away')) {
       invalidate('/v1/org/members');
       setEdit(null);
     }
   };
+  const addPre = async () => {
+    if (!newPre) return;
+    if (await run(() => api.post('/v1/org/preapproved', newPre), 'They can join as soon as they sign in')) {
+      invalidate('/v1/org/preapproved');
+      setNewPre(null);
+    }
+  };
+  const delPre = async (email: string) => {
+    if (await run(() => api.del(`/v1/org/preapproved/${encodeURIComponent(email)}`), 'Removed')) invalidate('/v1/org/preapproved');
+  };
+
   if (!data) return <Screen title="Team"><Loading /></Screen>;
   return (
-    <Screen title="Team" subtitle={`${data.members.length} people`}>
-      <Card title="Invite someone" green>
-        <View className="gap-3">
-          <ChipPicker options={ROLES.filter((r) => r !== 'owner').map((r) => ({ value: r as Exclude<Role, 'owner'>, label: ROLE_LABEL[r] }))} value={role} onChange={setRole} />
-          <AppText variant="caption" tone="muted">{ROLE_HINT[role]}</AppText>
-          <BigButton icon="share-variant" label="Create code & share" onPress={invite} loading={busy} />
-        </View>
-      </Card>
-      {inv?.invites.length ? (
-        <Card title="Open codes">
-          {inv.invites.map((i) => (
-            <ListRow key={i.code} icon="ticket-confirmation-outline" title={i.code} subtitle={`${ROLE_LABEL[i.role]} · until ${dateLabel(i.expiresAt.slice(0, 10) as never)}`} onPress={() => share(i.code, i.role)} />
-          ))}
-        </Card>
-      ) : null}
-      <Card title="Members">
-        {data.members.map((m, i) => (
-          <View key={m.uid}>
-            {i ? <Divider /> : null}
-            <ListRow icon="account-circle-outline" title={`${m.name ?? m.email ?? m.uid}${m.uid === user?.uid ? ' (you)' : ''}`} subtitle={m.email} right={<Badge tone={m.role === 'owner' ? 'lavender' : 'blue'} label={ROLE_LABEL[m.role]} />} onPress={() => { setEdit(m); setNewRole(m.role); }} />
-          </View>
-        ))}
-      </Card>
-      <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit?.name ?? 'Member'}>
-        <ChipPicker label="Role" options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={newRole} onChange={setNewRole} />
-        <AppText variant="caption" tone="muted">{ROLE_HINT[newRole]}</AppText>
-        <BigButton icon="content-save-outline" label="Save role" onPress={changeRole} loading={busy} />
-        <HoldToConfirm label="Hold to remove from team" holdLabel="Keep holding…" icon="account-remove-outline" onConfirm={remove} />
+    <Screen title="Team" subtitle={`${data.members.length} people can sign in`}>
+      <Segmented options={[{ value: 'people', label: 'People & roles' }, { value: 'join', label: 'How to join' }]} value={tab} onChange={setTab} />
+      {tab === 'people' ? (
+        <>
+          <Card>
+            {data.members.map((m, i) => (
+              <View key={m.uid}>
+                {i ? <Divider /> : null}
+                <ListRow
+                  icon="account-circle-outline"
+                  iconBg={m.role === 'owner' ? pastel.lavender : undefined}
+                  iconColor={m.role === 'owner' ? pastel.night : undefined}
+                  title={`${m.name ?? m.email ?? 'Member'}${m.uid === user?.uid ? ' (you)' : ''}`}
+                  subtitle={`${m.email ?? ''}${m.department ? ` · ${DEPT_LABEL[m.department] ?? m.department}` : ''}${m.outlets ? ` · ${m.outlets.length} outlet${m.outlets.length === 1 ? '' : 's'}` : ''}${m.customPerms ? ' · custom access' : ''}`}
+                  right={<Badge tone={m.role === 'owner' ? 'lavender' : 'blue'} label={ROLE_LABEL[m.role]} />}
+                  onPress={m.uid === user?.uid ? undefined : () => setEdit({ m, role: m.role, dept: m.department, outlets: m.outlets, custom: m.customPerms, perms: m.perms })}
+                />
+              </View>
+            ))}
+          </Card>
+          <BigButton variant="soft" icon="check-decagram-outline" label="Join requests & approvals" onPress={() => router.push('/approvals')} />
+          <BigButton variant="soft" icon="account-hard-hat-outline" label="Staff board (who is in today)" onPress={() => router.push('/board')} />
+        </>
+      ) : (
+        <>
+          <Card tag="Property code" title="Staff scan or type this">
+            {jc ? (
+              <View className="items-center gap-3">
+                <QrCode value={`atithiflow://join?code=${jc.code}`} size={200} label={`Property code ${jc.code}`} />
+                <AppText variant="display" weight="bold" style={{ letterSpacing: 6 }}>{jc.code}</AppText>
+                <AppText variant="caption" tone="muted" className="text-center">New staff sign in with Google, tap “Join a property” and enter this code. You approve each person before they see anything.</AppText>
+                <View className="flex-row gap-3">
+                  <View className="flex-1"><BigButton compact icon="share-variant" label="Share" onPress={() => shareCode(jc.code)} /></View>
+                  <View className="flex-1"><BigButton compact variant="soft" icon="refresh" label="New code" onPress={resetCode} loading={busy} /></View>
+                </View>
+              </View>
+            ) : <Loading />}
+          </Card>
+          <Card tag="Skip the approval" title="Pre-approved emails" right={<BigButton compact variant="soft" icon="plus" label="Add" onPress={() => setNewPre({ email: '', role: 'staff' })} />}>
+            <AppText variant="caption" tone="muted">When one of these emails signs in with Google, they join straight away with the role you chose.</AppText>
+            {pre?.preapproved.map((p) => (
+              <ListRow key={p.email} icon={p.usedAt ? 'account-check-outline' : 'email-outline'} iconBg={p.usedAt ? pastel.leafSoft : undefined} iconColor={p.usedAt ? pastel.leafText : undefined} title={p.email} subtitle={`${ROLE_LABEL[p.role]}${p.usedAt ? ` · joined ${dateLabel(p.usedAt.slice(0, 10) as never)}` : ' · not joined yet'}`} right={!p.usedAt ? <BigButton compact variant="soft" label="Remove" onPress={() => void delPre(p.email)} /> : undefined} />
+            ))}
+          </Card>
+        </>
+      )}
+
+      <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit ? edit.m.name ?? edit.m.email ?? 'Member' : ''}>
+        {edit ? (
+          <>
+            <ChipPicker label="Role" options={(edit.m.role === 'owner' && myRole === 'owner' ? ROLES : assignable).map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={edit.role} onChange={(v) => setEdit({ ...edit, role: v, perms: edit.custom ? edit.perms : [...permissionsOf(v)] })} scroll />
+            <AppText variant="caption" tone="muted">{ROLE_HINT[edit.role]}</AppText>
+            <ChipPicker label="Department" options={DEPARTMENTS.map((d) => ({ value: d, label: DEPT_LABEL[d] ?? d }))} value={edit.dept || undefined} onChange={(v) => setEdit({ ...edit, dept: v })} scroll />
+            {outlets.length ? (
+              <View className="gap-2">
+                <AppText variant="label" weight="medium" tone="muted">Outlets they work in</AppText>
+                <View className="flex-row flex-wrap gap-2">
+                  <BigButton compact variant={edit.outlets === null ? 'primary' : 'soft'} label="All" onPress={() => setEdit({ ...edit, outlets: null })} />
+                  {outlets.map((o) => {
+                    const on = edit.outlets?.includes(o.id) ?? false;
+                    return <BigButton key={o.id} compact variant={on ? 'primary' : 'soft'} label={o.name} onPress={() => setEdit({ ...edit, outlets: on ? (edit.outlets ?? []).filter((x) => x !== o.id) : [...(edit.outlets ?? []), o.id] })} />;
+                  })}
+                </View>
+              </View>
+            ) : null}
+            {edit.role !== 'owner' ? (
+              <>
+                <SwitchRow title="Fine-tune what they can do" subtitle="Tick or untick single permissions" value={edit.custom} onChange={(v) => setEdit({ ...edit, custom: v, perms: v ? edit.perms : [...permissionsOf(edit.role)] })} />
+                {edit.custom ? (
+                  <View className="rounded-tile border border-border px-3">
+                    {PERMISSIONS.filter((p) => p !== 'ai.connect').map((p) => (
+                      <SwitchRow key={p} title={PERMISSION_LABEL[p]} value={edit.perms.includes(p)} onChange={(v) => setEdit({ ...edit, perms: v ? [...edit.perms, p] : edit.perms.filter((x) => x !== p) })} />
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+            <BigButton icon="content-save-outline" label="Save" onPress={save} loading={busy} />
+            <HoldToConfirm label="Hold to remove from team" holdLabel="Keep holding…" icon="account-remove-outline" onConfirm={remove} />
+            <View className="flex-row items-center gap-2">
+              <Icon name="lightning-bolt-outline" size={16} color={pastel.inkMuted} />
+              <AppText variant="caption" tone="muted" className="flex-1">Removal is instant: their next tap is refused.</AppText>
+            </View>
+          </>
+        ) : null}
+      </Sheet>
+
+      <Sheet visible={!!newPre} onClose={() => setNewPre(null)} title="Pre-approve an email">
+        {newPre ? (
+          <>
+            <TextField label="Their Google email" value={newPre.email} onChangeText={(v) => setNewPre({ ...newPre, email: v.trim() })} keyboardType="email-address" autoCapitalize="none" error={fields.email} />
+            <ChipPicker label="Role" options={assignable.filter((r) => r !== 'owner').map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={newPre.role} onChange={(v) => setNewPre({ ...newPre, role: v })} scroll />
+            <ChipPicker label="Department" options={DEPARTMENTS.map((d) => ({ value: d, label: DEPT_LABEL[d] ?? d }))} value={newPre.department} onChange={(v) => setNewPre({ ...newPre, department: v })} scroll />
+            <BigButton icon="check" label="Pre-approve" onPress={addPre} loading={busy} disabled={!newPre.email.includes('@')} disabledReason="Enter an email" />
+          </>
+        ) : null}
       </Sheet>
     </Screen>
   );
