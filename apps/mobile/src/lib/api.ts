@@ -1,5 +1,5 @@
 /** Thin fetch wrapper for the Worker API: auth token, current property, timeouts and readable errors. */
-export const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://10.0.2.2:8787').replace(/\/$/, '');
+export const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL || 'https://atithiflow-api.anvaddya-api.workers.dev').replace(/\/$/, '');
 
 export class ApiFail extends Error {
   constructor(
