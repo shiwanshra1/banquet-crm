@@ -1,10 +1,12 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { MenuItemInput, OpenOrderInput, OrderLinesInput, PayOrderInput, TableInput, gstBreakup, todayIST, upiLink } from '@atithi/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { all, audit, first, newId, nowIso } from '../lib/db';
 import { ApiError, notFound, parse } from '../lib/errors';
-import { requireOrg, requirePerm, has } from '../middleware/auth';
+import { requireOrg, requirePerm, has, inOutlet } from '../middleware/auth';
+import { issueLocation } from '../lib/stock';
+import { createApproval } from './team';
 
 export const cafe = new Hono<AppEnv>();
 cafe.use('*', requireOrg, requirePerm('pos.use'));
@@ -16,16 +18,16 @@ const setup = requirePerm('inventory.manage');
 cafe.get('/tables', async (c) => {
   const rows = await all<Record<string, unknown>>(
     c.env.DB,
-    `SELECT t.id, t.name, t.seats, t.zone, o.id AS order_id, o.opened_at, o.guest_name,
+    `SELECT t.id, t.name, t.seats, t.zone, t.outlet_id, o.id AS order_id, o.opened_at, o.guest_name,
        (SELECT COALESCE(SUM(l.qty * l.price_paise), 0) FROM order_lines l WHERE l.order_id = o.id) AS subtotal,
        (SELECT COUNT(*) FROM order_lines l WHERE l.order_id = o.id AND l.kot = 'new') AS unsent
      FROM cafe_tables t LEFT JOIN orders o ON o.table_id = t.id AND o.status = 'open'
-     WHERE t.org_id = ? AND t.active = 1 ORDER BY t.zone, t.name`,
-    c.get('orgId'),
+     WHERE t.org_id = ? AND t.active = 1 AND (? IS NULL OR t.outlet_id = ?) ORDER BY t.zone, t.name`,
+    c.get('orgId'), c.req.query('outletId') ?? null, c.req.query('outletId') ?? null,
   );
   return c.json({
     tables: rows.map((r) => ({
-      id: r.id, name: r.name, seats: r.seats, zone: r.zone,
+      id: r.id, name: r.name, seats: r.seats, zone: r.zone, outletId: r.outlet_id ?? null,
       order: r.order_id ? { id: r.order_id, openedAt: r.opened_at, guestName: r.guest_name, subtotalPaise: r.subtotal, unsent: r.unsent } : null,
     })),
   });
@@ -34,7 +36,7 @@ cafe.get('/tables', async (c) => {
 cafe.post('/tables', setup, async (c) => {
   const body = (await c.req.json()) as { tables?: unknown };
   const list = Array.isArray(body?.tables) ? body.tables.map((t) => parse(TableInput, t)) : [parse(TableInput, body)];
-  await c.env.DB.batch(list.map((t) => c.env.DB.prepare('INSERT INTO cafe_tables (id, org_id, name, seats, zone) VALUES (?, ?, ?, ?, ?)').bind(newId('tb'), c.get('orgId'), t.name, t.seats, t.zone)));
+  await c.env.DB.batch(list.map((t) => c.env.DB.prepare('INSERT INTO cafe_tables (id, org_id, name, seats, zone, outlet_id) VALUES (?, ?, ?, ?, ?, ?)').bind(newId('tb'), c.get('orgId'), t.name, t.seats, t.zone, t.outletId ?? null)));
   return c.json({ added: list.length }, 201);
 });
 
@@ -45,7 +47,7 @@ cafe.delete('/tables/:id', setup, async (c) => {
 
 // ── Menu ──────────────────────────────────────────────────────────────────
 cafe.get('/menu', async (c) => {
-  const items = await all<Record<string, unknown>>(c.env.DB, 'SELECT * FROM menu_items WHERE org_id = ? ORDER BY category, name', c.get('orgId'));
+  const items = await all<Record<string, unknown>>(c.env.DB, 'SELECT * FROM menu_items WHERE org_id = ? AND (? IS NULL OR outlet_id IS NULL OR outlet_id = ?) ORDER BY category, name', c.get('orgId'), c.req.query('outletId') ?? null, c.req.query('outletId') ?? null);
   const lines = await all<{ menu_item_id: string; item_id: string; qty: number; name: string; unit: string; cost_paise: number }>(
     c.env.DB,
     'SELECT l.menu_item_id, l.item_id, l.qty, i.name, i.unit, i.cost_paise FROM menu_item_lines l JOIN menu_items m ON m.id = l.menu_item_id JOIN items i ON i.id = l.item_id WHERE m.org_id = ?',
@@ -57,7 +59,7 @@ cafe.get('/menu', async (c) => {
       const ls = lines.filter((l) => l.menu_item_id === m.id);
       const cost = Math.round(ls.reduce((s, l) => s + l.qty * l.cost_paise, 0));
       return {
-        id: m.id, name: m.name, category: m.category, pricePaise: m.price_paise, diet: m.diet, active: m.active === 1,
+        id: m.id, name: m.name, category: m.category, pricePaise: m.price_paise, diet: m.diet, active: m.active === 1, outletId: m.outlet_id ?? null,
         lines: ls.map((l) => ({ itemId: l.item_id, name: l.name, unit: l.unit, qty: l.qty })),
         ...(showCost ? { costPaise: cost, foodCostPct: Number(m.price_paise) ? Math.round((cost / Number(m.price_paise)) * 1000) / 10 : null } : {}),
       };
@@ -73,8 +75,8 @@ async function writeMenuItem(db: D1Database, orgId: string, id: string, m: z.inf
   }
   await db.batch([
     create
-      ? db.prepare('INSERT INTO menu_items (id, org_id, name, category, price_paise, diet) VALUES (?, ?, ?, ?, ?, ?)').bind(id, orgId, m.name, m.category, m.pricePaise, m.diet)
-      : db.prepare('UPDATE menu_items SET name = ?, category = ?, price_paise = ?, diet = ? WHERE id = ? AND org_id = ?').bind(m.name, m.category, m.pricePaise, m.diet, id, orgId),
+      ? db.prepare('INSERT INTO menu_items (id, org_id, name, category, price_paise, diet, outlet_id) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, orgId, m.name, m.category, m.pricePaise, m.diet, m.outletId ?? null)
+      : db.prepare('UPDATE menu_items SET name = ?, category = ?, price_paise = ?, diet = ?, outlet_id = ? WHERE id = ? AND org_id = ?').bind(m.name, m.category, m.pricePaise, m.diet, m.outletId ?? null, id, orgId),
     db.prepare('DELETE FROM menu_item_lines WHERE menu_item_id = ?').bind(id),
     ...m.lines.map((l) => db.prepare('INSERT INTO menu_item_lines (menu_item_id, item_id, qty) VALUES (?, ?, ?)').bind(id, l.itemId, l.qty)),
   ]);
@@ -115,7 +117,7 @@ async function loadOrder(db: D1Database, orgId: string, id: string) {
   return {
     id: String(o.id), tableId: (o.table_id as string) ?? undefined, tableName: (o.table_name as string) ?? undefined, status: String(o.status),
     guestName: String(o.guest_name ?? ''), guestPhone: (o.guest_phone as string) ?? undefined, openedAt: String(o.opened_at), closedAt: (o.closed_at as string) ?? undefined,
-    payMethod: (o.pay_method as string) ?? undefined, gstPercent: Number(o.gst_percent),
+    payMethod: (o.pay_method as string) ?? undefined, gstPercent: Number(o.gst_percent), outletId: (o.outlet_id as string) ?? undefined, stayId: (o.stay_id as string) ?? undefined,
     lines: lines.map((l) => ({ id: l.id, menuItemId: l.menu_item_id, name: l.name, diet: l.diet, qty: l.qty, pricePaise: l.price_paise, note: l.note, kot: l.kot })),
     subtotalPaise: subtotal, discountPaise: discount, gst, totalPaise: subtotal - discount + gst.total,
   };
@@ -125,10 +127,14 @@ async function loadOrder(db: D1Database, orgId: string, id: string) {
 cafe.post('/orders', async (c) => {
   const b = parse(OpenOrderInput, await c.req.json());
   const db = c.env.DB;
-  if (b.tableId && !(await first(db, 'SELECT 1 AS x FROM cafe_tables WHERE id = ? AND org_id = ? AND active = 1', b.tableId, c.get('orgId')))) throw notFound('Table');
+  const table = b.tableId ? await first<{ outlet_id: string | null }>(db, 'SELECT outlet_id FROM cafe_tables WHERE id = ? AND org_id = ? AND active = 1', b.tableId, c.get('orgId')) : null;
+  if (b.tableId && !table) throw notFound('Table');
+  const outletId = table?.outlet_id ?? b.outletId ?? null;
+  if (!inOutlet(c, outletId)) throw new ApiError(403, 'other_outlet', 'You do not work in this outlet.');
+  if (b.stayId && !(await first(db, "SELECT 1 AS x FROM stays WHERE id = ? AND org_id = ? AND status = 'in'", b.stayId, c.get('orgId')))) throw new ApiError(400, 'not_in_house', 'That guest is not checked in.');
   const id = newId('or');
   try {
-    await db.prepare('INSERT INTO orders (id, org_id, table_id, guest_name, guest_phone, opened_by, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, c.get('orgId'), b.tableId ?? null, b.guestName, b.guestPhone || null, c.get('caller').uid, nowIso()).run();
+    await db.prepare('INSERT INTO orders (id, org_id, table_id, guest_name, guest_phone, opened_by, opened_at, outlet_id, stay_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, c.get('orgId'), b.tableId ?? null, b.guestName, b.guestPhone || null, c.get('caller').uid, nowIso(), outletId, b.stayId ?? null).run();
   } catch (e) {
     if (/UNIQUE|constraint/i.test(String(e))) {
       const open = await first<{ id: string }>(db, "SELECT id FROM orders WHERE table_id = ? AND status = 'open'", b.tableId);
@@ -222,6 +228,36 @@ cafe.get('/orders/:id/bill', async (c) => {
  * Settle: closes the order and takes each dish's recipe out of stock (as kitchen issues). A sale is never
  * blocked by stock: if the books say there is not enough, the item simply shows as short on the reorder list.
  */
+/** Recipe usage for an order's dishes, as stock issues from the outlet's store. */
+async function recipeIssues(db: D1Database, orgId: string, o: Awaited<ReturnType<typeof loadOrder>>, uid: string, at: string) {
+  const recipe = await all<{ menu_item_id: string; item_id: string; qty: number }>(db, `SELECT menu_item_id, item_id, qty FROM menu_item_lines WHERE menu_item_id IN (${o.lines.map(() => '?').join(',')})`, ...o.lines.map((l) => l.menuItemId));
+  const use = new Map<string, number>();
+  for (const l of o.lines) for (const r of recipe.filter((x) => x.menu_item_id === l.menuItemId)) use.set(r.item_id, (use.get(r.item_id) ?? 0) + r.qty * l.qty);
+  const loc = await issueLocation(db, orgId, o.outletId);
+  return [...use].map(([itemId, q]) => db.prepare("INSERT INTO stock_moves (id, org_id, item_id, type, qty, note, by_uid, created_at, location_id) VALUES (?, ?, ?, 'issue', ?, ?, ?, ?, ?)").bind(newId('mv'), orgId, itemId, -Math.round(q * 1000) / 1000, `Order ${o.id}`, uid, at, loc));
+}
+
+/** A discount above the property's limit needs an approved request (unless an approver is billing). */
+async function checkDiscount(c: Context<AppEnv>, orderId: string, subtotal: number, discountPaise: number) {
+  if (!discountPaise || has(c, 'approvals.manage')) return;
+  const org = await first<{ discount_limit_pct: number }>(c.env.DB, 'SELECT discount_limit_pct FROM orgs WHERE id = ?', c.get('orgId'));
+  if (!subtotal || (discountPaise / subtotal) * 100 <= (org?.discount_limit_pct ?? 0)) return;
+  const ok = await first(c.env.DB, "SELECT 1 AS x FROM approvals WHERE org_id = ? AND kind = 'discount' AND ref_id = ? AND status = 'approved' AND amount_paise >= ?", c.get('orgId'), orderId, discountPaise);
+  if (!ok) throw new ApiError(403, 'needs_approval', `Discounts above ${org?.discount_limit_pct}% need the manager's OK. Ask for approval first.`, { limitPct: org?.discount_limit_pct });
+}
+
+cafe.post('/orders/:id/discount-request', async (c) => {
+  const { discountPaise, reason } = parse(z.object({ discountPaise: z.number().int().min(1), reason: z.string().trim().min(2).max(200) }), await c.req.json());
+  const o = await loadOrder(c.env.DB, c.get('orgId'), c.req.param('id'));
+  const ap = createApproval(c.env.DB, { orgId: c.get('orgId'), kind: 'discount', title: `Discount on ${o.tableName ?? 'order'} (bill ₹${Math.round(o.subtotalPaise / 100)}): ${reason}`, amountPaise: discountPaise, refId: o.id, by: c.get('caller').uid });
+  await c.env.DB.batch([ap.stmt]);
+  return c.json({ approvalId: ap.id }, 201);
+});
+
+/**
+ * Settle: closes the order and takes each dish's recipe out of the outlet's store (as kitchen issues). A sale is
+ * never blocked by stock: if the books say there is not enough, the item simply shows as short on the reorder list.
+ */
 cafe.post('/orders/:id/pay', async (c) => {
   const p = parse(PayOrderInput, await c.req.json());
   const db = c.env.DB;
@@ -229,15 +265,39 @@ cafe.post('/orders/:id/pay', async (c) => {
   await openOrder(db, orgId, c.req.param('id'));
   const o = await loadOrder(db, orgId, c.req.param('id'));
   if (!o.lines.length) throw new ApiError(409, 'empty', 'Add a dish before billing.');
-  const recipe = await all<{ menu_item_id: string; item_id: string; qty: number }>(db, `SELECT menu_item_id, item_id, qty FROM menu_item_lines WHERE menu_item_id IN (${o.lines.map(() => '?').join(',')})`, ...o.lines.map((l) => l.menuItemId));
-  const use = new Map<string, number>();
-  for (const l of o.lines) for (const r of recipe.filter((x) => x.menu_item_id === l.menuItemId)) use.set(r.item_id, (use.get(r.item_id) ?? 0) + r.qty * l.qty);
+  await checkDiscount(c, o.id, o.subtotalPaise, p.discountPaise);
   const at = nowIso();
   await db.batch([
     db.prepare("UPDATE orders SET status = 'paid', pay_method = ?, discount_paise = ?, guest_phone = COALESCE(?, guest_phone), closed_at = ? WHERE id = ?").bind(p.method, p.discountPaise, p.guestPhone || null, at, o.id),
     db.prepare("UPDATE order_lines SET kot = 'served' WHERE order_id = ?").bind(o.id),
-    ...[...use].map(([itemId, q]) => db.prepare("INSERT INTO stock_moves (id, org_id, item_id, type, qty, note, by_uid, created_at) VALUES (?, ?, ?, 'issue', ?, ?, ?, ?)").bind(newId('mv'), orgId, itemId, -Math.round(q * 1000) / 1000, `Cafe order ${o.id}`, c.get('caller').uid, at)),
-    audit(db, { orgId, uid: c.get('caller').uid, action: 'paid', entity: 'order', entityId: o.id }),
+    ...(await recipeIssues(db, orgId, o, c.get('caller').uid, at)),
+    audit(db, { orgId, uid: c.get('caller').uid, action: 'paid', entity: 'order', entityId: o.id, summary: `Bill settled ${o.tableName ? `on ${o.tableName}` : ''} by ${p.method}` }),
+  ]);
+  return c.json({ order: await loadOrder(db, orgId, o.id) });
+});
+
+/** Put the bill on a checked-in guest's room; it is paid at checkout with the room bill. */
+cafe.post('/orders/:id/to-room', async (c) => {
+  const { stayId, discountPaise } = parse(z.object({ stayId: z.string().min(3), discountPaise: z.number().int().min(0).default(0) }), await c.req.json());
+  const db = c.env.DB;
+  const orgId = c.get('orgId');
+  await openOrder(db, orgId, c.req.param('id'));
+  const o = await loadOrder(db, orgId, c.req.param('id'));
+  if (!o.lines.length) throw new ApiError(409, 'empty', 'Add a dish before billing.');
+  const stay = await first<{ id: string; room_id: string }>(db, "SELECT id, room_id FROM stays WHERE id = ? AND org_id = ? AND status = 'in'", stayId, orgId);
+  if (!stay) throw new ApiError(400, 'not_in_house', 'That guest is not checked in.');
+  await checkDiscount(c, o.id, o.subtotalPaise, discountPaise);
+  const outlet = o.outletId ? await first<{ type: string; name: string }>(db, 'SELECT type, name FROM outlets WHERE id = ?', o.outletId) : null;
+  const kind = outlet?.type === 'room_service' ? 'room_service' : outlet?.type === 'cafe' ? 'cafe' : 'restaurant';
+  const at = nowIso();
+  const net = o.subtotalPaise - Math.min(discountPaise, o.subtotalPaise);
+  await db.batch([
+    db.prepare("UPDATE orders SET status = 'paid', pay_method = 'room', discount_paise = ?, stay_id = ?, closed_at = ? WHERE id = ?").bind(discountPaise, stay.id, at, o.id),
+    db.prepare("UPDATE order_lines SET kot = 'served' WHERE order_id = ?").bind(o.id),
+    db.prepare('INSERT INTO folio_charges (id, org_id, stay_id, kind, description, amount_paise, gst_percent, order_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(newId('fc'), orgId, stay.id, kind, `${outlet?.name ?? 'Restaurant'}${o.tableName ? ` · ${o.tableName}` : ''}`, net, o.gstPercent, o.id, c.get('caller').uid, at),
+    ...(await recipeIssues(db, orgId, o, c.get('caller').uid, at)),
+    audit(db, { orgId, uid: c.get('caller').uid, action: 'to_room', entity: 'order', entityId: o.id, summary: `Bill of ₹${Math.round(net / 100)} put on a room` }),
   ]);
   return c.json({ order: await loadOrder(db, orgId, o.id) });
 });
