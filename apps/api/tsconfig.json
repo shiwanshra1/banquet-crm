@@ -1,7 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "types": ["@cloudflare/workers-types"]
-  },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "compilerOptions": { "lib": ["ES2022", "WebWorker"], "types": ["@cloudflare/workers-types", "node"] },
+  "include": ["src", "test", "vitest.config.ts"]
 }
