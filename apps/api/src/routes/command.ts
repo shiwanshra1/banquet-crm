@@ -5,7 +5,7 @@ import {
 } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, first, istDayRange, newId, nowIso, sha256 } from '../lib/db';
-import { ApiError, parse } from '../lib/errors';
+import { ApiError } from '../lib/errors';
 import { requireAny, requireOrg } from '../middleware/auth';
 import { daySummary } from './hotel';
 
