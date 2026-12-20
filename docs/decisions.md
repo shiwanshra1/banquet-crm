@@ -1,9 +1,13 @@
-# Decisions Log
+# Decisions log
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-12-16 | Match `anvaddya-farms` stack: pnpm + Turborepo + TypeScript + Next.js static export (Cloudflare Pages) + Hono (Cloudflare Workers) + Firebase Spark + Cloudflare D1/KV | Zero monthly cost, no credit card required, consistent codebase across founder's projects |
-| 2026-12-16 | Partition personal/transactional data in Firestore (`asia-south1`) and inventory/velocity/ML/logs in Cloudflare D1 | Keeps Firestore Spark within 50k reads/20k writes daily limits while enabling fast SQL analytics & infographics |
-| 2026-12-16 | Run lightweight statistical/ML algorithms directly in TypeScript inside Cloudflare Workers | Avoids paid Python/GPU inference hosting while delivering demand forecasting, lead scoring, menu engineering, dynamic pricing, and staffing predictions |
-| 2026-12-16 | Support workspace personalization via modular venue presets (`banquet`, `cafe`, `hotel`) | Lets a pure marriage hall, a neighborhood cafe, or a full hotel+banquet resort hide irrelevant clutter while sharing one core data model |
-| 2026-12-16 | Unify Employee HRMS with Event Guest Lists & VIP Host Assignments | Hospitality labor cost and guest experience depend directly on live staff-to-guest ratios and seating/room coordination |
+| 2026-12-20 | Fresh codebase; the old `banquet-crm` prototype is not reused | Founder: start clean |
+| 2026-12-20 | Same stack as `farms`: pnpm + Turborepo + TS, Expo (Android), Hono on Workers, D1, Firebase Spark | Founder's usual stack, ₹0/month |
+| 2026-12-20 | Android first; iOS later from the same Expo code | Apple publishing needs $99/yr |
+| 2026-12-20 | D1 is the system of record; Firebase only for Auth (+ FCM later) | Firestore free reads run out fast |
+| 2026-12-20 | Double booking blocked by a UNIQUE slot index + one D1 batch | Safe even with two phones at once |
+| 2026-12-20 | Money in paise (integers); GST computed in shared code | No rounding drift |
+| 2026-12-20 | Two phases: P1 = foundation + banquet CRM + inventory; P2 = HRMS + ML + cafe/hotel + web console | Founder's split |
+| 2026-12-20 | Design = farms UX 1.1 pastel palette + motion set (press-sink, slide-to-send, hold-to-delete, shake, bounce switch, rolling numbers) | Founder's reference file |
+| 2026-12-20 | Working name AtithiFlow, Android package `in.atithiflow.app` | Rename before first Play Store upload |
