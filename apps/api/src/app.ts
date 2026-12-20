@@ -1,0 +1,49 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import type { AppEnv } from './env';
+import { ApiError, errorBody } from './lib/errors';
+import { requireAuth } from './middleware/auth';
+import { bookings } from './routes/bookings';
+import { cafe } from './routes/cafe';
+import { hr } from './routes/hr';
+import { dashboard } from './routes/dashboard';
+import { inventory } from './routes/inventory';
+import { leads } from './routes/leads';
+import { me } from './routes/me';
+import { org, orgsOpen } from './routes/orgs';
+import { insights, reports } from './routes/reports';
+import { customers, rooms } from './routes/rooms';
+
+export function createApp() {
+  const app = new Hono<AppEnv>();
+  // The Android app is not a browser, so CORS only matters for the Phase 2 web console.
+  app.use('/v1/*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type', 'x-org-id'], allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'], maxAge: 600 }));
+
+  app.get('/v1/health', (c) => c.json({ ok: true, service: 'atithiflow-api', at: new Date().toISOString() }));
+
+  app.use('/v1/*', requireAuth);
+  app.route('/v1/me', me);
+  app.route('/v1/orgs', orgsOpen);
+  app.route('/v1/org', org);
+  app.route('/v1/dashboard', dashboard);
+  app.route('/v1/leads', leads);
+  app.route('/v1/bookings', bookings);
+  app.route('/v1/inventory', inventory);
+  // Phase 2
+  app.route('/v1/hr', hr);
+  app.route('/v1/cafe', cafe);
+  app.route('/v1/rooms', rooms);
+  app.route('/v1/customers', customers);
+  app.route('/v1/reports', reports);
+  app.route('/v1/insights', insights);
+
+  app.notFound((c) => c.json(errorBody('not_found', 'No such route.'), 404));
+  app.onError((err, c) => {
+    if (err instanceof ApiError) return c.json(errorBody(err.code, err.message, err.details), err.status);
+    if (err instanceof SyntaxError) return c.json(errorBody('bad_json', 'The request was not valid JSON.'), 400);
+    // Never log bodies or tokens: they can hold personal data.
+    console.error('Unhandled', err instanceof Error ? `${err.name}: ${err.message}` : typeof err);
+    return c.json(errorBody('server_error', 'Something went wrong. Please try again.'), 500);
+  });
+  return app;
+}
