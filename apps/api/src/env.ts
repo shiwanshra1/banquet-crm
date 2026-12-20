@@ -1,5 +1,5 @@
 import type { Caller } from '@atithi/server';
-import type { Role } from '@atithi/shared';
+import type { Permission, Role } from '@atithi/shared';
 
 export interface Env {
   DB: D1Database;
@@ -12,6 +12,10 @@ export interface Vars {
   caller: Caller;
   orgId: string;
   role: Role;
+  /** Effective permissions: the role's defaults or the owner's custom list. */
+  perms: Permission[];
+  /** Outlets this member may work in; null = all. */
+  outlets: string[] | null;
 }
 
 export type AppEnv = { Bindings: Env; Variables: Vars };
