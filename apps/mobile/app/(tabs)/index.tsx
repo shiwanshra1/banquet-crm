@@ -77,6 +77,13 @@ export default function Home() {
           <ErrorBanner error={error} onRetry={refresh} />
           {loading && !data ? <Loading /> : null}
           {can('self.service') ? <MyDayCard /> : null}
+          {can('reports.view') || can('approvals.manage') || can('enquiry.log') ? (
+            <View className="flex-row gap-3">
+              {can('reports.view') || can('approvals.manage') ? <IconTile icon="view-dashboard-outline" label="Command centre" onPress={() => router.push('/command')} /> : null}
+              {can('enquiry.log') ? <IconTile icon="phone-in-talk-outline" label="Enquiries" onPress={() => router.push('/enquiries')} /> : null}
+              {can('approvals.manage') ? <IconTile icon="check-decagram-outline" label="Approvals" onPress={() => router.push('/approvals')} /> : can('housekeeping.use') ? <IconTile icon="broom" label="Housekeeping" onPress={() => router.push('/housekeeping')} /> : null}
+            </View>
+          ) : null}
           {can('pos.use') || can('rooms.manage') || can('hrms.manage') || can('reports.view') ? (
             <View className="flex-row gap-3">
               {can('pos.use') && org?.venueType !== 'banquet' ? <IconTile icon="coffee-outline" label="Cafe" onPress={() => router.push('/cafe')} /> : null}
