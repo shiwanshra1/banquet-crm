@@ -134,3 +134,58 @@ describe('team: approvals, leave, advances, petty cash, PIN', () => {
     expect(feed.json.activity.some((a: { summary: string }) => a.summary.startsWith('Approved'))).toBe(true);
   });
 });
+
+describe('enquiry log', () => {
+  it('logs in seconds, spots returning callers, makes leads, and only the owner voids', async () => {
+    const a = await call(DESK, 'POST', '/v1/enquiries', { channel: 'call_in', purpose: 'room', outcome: 'unavailable', forDate: D(10), roomsWanted: 3, phone: '9811122233', name: 'Mehta' });
+    expect(a.status).toBe(201);
+    expect(a.json.returning).toBeNull();
+    const b = await call(DESK, 'POST', '/v1/enquiries', { channel: 'whatsapp', purpose: 'wedding', outcome: 'follow_up', phone: '9811122233', name: 'Mehta', partySize: 400, forDate: D(60), followUpOn: D(0), makeLead: true });
+    expect(b.json.returning.enquiries).toBe(1);
+    expect(b.json.leadId).toBeTruthy();
+    await call(DESK, 'POST', '/v1/enquiries', { channel: 'walk_in', purpose: 'restaurant', outcome: 'booked' });
+    expect((await call(DESK, 'GET', '/v1/enquiries/follow-ups')).json.followUps).toHaveLength(1);
+    expect((await call(GM, 'POST', `/v1/enquiries/${a.json.id}/void`, { reason: 'Test entry' })).status).toBe(403);
+    expect((await call(OWNER, 'POST', `/v1/enquiries/${a.json.id}/void`, { reason: 'Duplicate entry' })).status).toBe(200);
+    const s = await call(GM, 'GET', '/v1/enquiries/stats');
+    expect(s.json.total).toBe(2);
+    expect(s.json.booked).toBe(1);
+    expect(s.json.heatmap).toHaveLength(7);
+    expect((await call(DESK, 'GET', '/v1/enquiries/stats')).status).toBe(403);
+  });
+});
+
+describe('outlet stock and restaurant billing', () => {
+  let itemId = '';
+  let cafeId = '';
+  let restId = '';
+  it('transfers stock from the main store to an outlet and counts it there', async () => {
+    const outlets = (await call(OWNER, 'GET', '/v1/org/outlets')).json.outlets;
+    restId = outlets[0].id;
+    cafeId = outlets[1].id; // shares the restaurant's store
+    itemId = (await call(OWNER, 'POST', '/v1/inventory/items', { name: 'Milk', unit: 'l', category: 'dairy', costPaise: 6000, reorderLevel: 5, openingQty: 40 })).json.id;
+    expect((await call(OWNER, 'POST', '/v1/stock/transfers', { from: null, to: cafeId, lines: [{ itemId, qty: 5 }] })).status).toBe(400);
+    expect((await call(OWNER, 'POST', '/v1/stock/transfers', { from: null, to: restId, lines: [{ itemId, qty: 50 }] })).status).toBe(409);
+    expect((await call(OWNER, 'POST', '/v1/stock/transfers', { from: null, to: restId, lines: [{ itemId, qty: 10 }] })).status).toBe(201);
+    const at = await call(OWNER, 'GET', `/v1/stock/at/${restId}`);
+    expect(at.json.items.find((i: { id: string }) => i.id === itemId).onHand).toBe(10);
+    expect((await call(OWNER, 'GET', '/v1/stock/at/main')).json.items.find((i: { id: string }) => i.id === itemId).onHand).toBe(30);
+    await call(OWNER, 'POST', `/v1/stock/at/${restId}/use`, { type: 'wastage', lines: [{ itemId, qty: 1 }], reason: 'Spoilt' });
+    const locs = await call(OWNER, 'GET', '/v1/stock/locations');
+    expect(locs.json.locations.find((l: { id: string }) => l.id === restId).wastage30Paise).toBe(6000);
+    expect((await call(OWNER, 'GET', '/v1/stock/transfers')).json.transfers).toHaveLength(1);
+  });
+
+  it('cafe sales come out of the shared outlet store; big discounts need approval', async () => {
+    await call(OWNER, 'POST', '/v1/cafe/tables', { name: 'C1', outletId: cafeId });
+    const tea = (await call(OWNER, 'POST', '/v1/cafe/menu', { name: 'Masala chai', pricePaise: 4000, outletId: cafeId, lines: [{ itemId, qty: 0.1 }] })).json.id;
+    const table = (await call(OWNER, 'GET', `/v1/cafe/tables?outletId=${cafeId}`)).json.tables[0];
+    const o = (await call(DESK, 'POST', '/v1/cafe/orders', { tableId: table.id })).json;
+    await call(DESK, 'POST', `/v1/cafe/orders/${o.id}/lines`, { lines: [{ menuItemId: tea, qty: 10 }] });
+    expect((await call(DESK, 'POST', `/v1/cafe/orders/${o.id}/pay`, { method: 'cash', discountPaise: 10000 })).status).toBe(403);
+    const req = await call(DESK, 'POST', `/v1/cafe/orders/${o.id}/discount-request`, { discountPaise: 10000, reason: 'Regular guest' });
+    await call(GM, 'POST', `/v1/team/approvals/${req.json.approvalId}/decide`, { approve: true });
+    expect((await call(DESK, 'POST', `/v1/cafe/orders/${o.id}/pay`, { method: 'cash', discountPaise: 10000 })).status).toBe(200);
+    expect((await call(OWNER, 'GET', `/v1/stock/at/${restId}`)).json.items.find((i: { id: string }) => i.id === itemId).onHand).toBe(8);
+  });
+});
