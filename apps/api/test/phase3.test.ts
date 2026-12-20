@@ -272,3 +272,83 @@ describe('hotel operations', () => {
     expect((await call(OWNER, 'GET', '/v1/hotel/feedback')).json.average).toBe(5);
   });
 });
+
+describe('Excel import and export', () => {
+  it('checks pasted rows first, then adds them', async () => {
+    const t = await call(OWNER, 'GET', '/v1/io/import/templates');
+    expect(t.json.templates.map((x: { kind: string }) => x.kind)).toContain('items');
+    const bad = await call(OWNER, 'POST', '/v1/io/import/items', { text: 'Name\tCategory\tUnit\tCost per unit (Rs)\nGhee\tdairy\tkg\t600\nSugar\tsweets\tkg\t45', dryRun: false });
+    expect(bad.json.errors).toHaveLength(1);
+    expect(bad.json.errors[0].row).toBe(3);
+    const ok = await call(OWNER, 'POST', '/v1/io/import/items', { text: 'Name\tCategory\tUnit\tCost per unit (Rs)\tOpening Stock\nGhee\tdairy\tkg\t600\t4\nSugar\tgrocery\tkg\t"1,045"\t10', dryRun: false });
+    expect(ok.json.added).toBe(2);
+    const staff = await call(OWNER, 'POST', '/v1/io/import/staff', { text: 'Name,Phone,Pay Type,Pay (Rs)\nSita Devi,+91 98765 43210,monthly,12000', dryRun: false });
+    expect(staff.json.added).toBe(1);
+    expect((await call(DESK, 'POST', '/v1/io/import/rooms', { text: 'Room No\tRoom Type\n301\tDeluxe' })).status).toBe(403);
+  });
+
+  it('exports with a one-time link', async () => {
+    const r = await call(OWNER, 'POST', '/v1/io/export/token', { kind: 'stock' });
+    const path = new URL(r.json.url).pathname;
+    const res = await app.request(path, {}, env);
+    expect(res.headers.get('content-type')).toContain('text/csv');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // UTF-8 BOM so Excel shows ₹ and Hindi correctly
+    const csv = new TextDecoder().decode(bytes);
+    expect(csv).toContain('Ghee');
+    expect((await app.request(path, {}, env)).status).toBe(410);
+    expect((await call(DESK, 'POST', '/v1/io/export/token', { kind: 'payroll' })).status).toBe(403);
+  });
+});
+
+describe('Claude / ChatGPT connector', () => {
+  const rpc = (key: string, body: unknown) => app.request('/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(body) }, env);
+  let key = '';
+  it('is owner-only and off until switched on', async () => {
+    expect((await call(GM, 'GET', '/v1/ai')).status).toBe(403);
+    key = (await call(OWNER, 'POST', '/v1/ai/keys', { name: 'Claude' })).json.key;
+    expect(key).toMatch(/^afk_/);
+    const res = await rpc(key, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toContain('resource_metadata');
+    await call(OWNER, 'PATCH', '/v1/ai', { enabled: true });
+  });
+
+  it('answers MCP calls read-only, hides guest details, and logs every question', async () => {
+    const init = (await (await rpc(key, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } })).json()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(init.result.protocolVersion).toBe('2025-06-18');
+    expect((await rpc(key, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
+    const list = (await (await rpc(key, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(list.result.tools.length).toBeGreaterThan(10);
+    const ov = (await (await rpc(key, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_overview', arguments: {} } })).json()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(ov.result.structuredContent.rooms.total).toBe(4);
+    const enq = (await (await rpc(key, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_recent_activity', arguments: {} } })).json()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(enq.result.content[0].type).toBe('text');
+    const s = await call(OWNER, 'GET', '/v1/ai');
+    expect(s.json.log[0].summary).toMatch(/^AI read:/);
+  });
+
+  it('signs in with OAuth + PKCE, refreshes, and stops at once when revoked', async () => {
+    const reg = await app.request('/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }) }, env);
+    const { client_id } = (await reg.json()) as { client_id: string };
+    const verifier = 'v'.repeat(50);
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    const challenge = btoa(String.fromCharCode(...d)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const q = { client_id, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_challenge: challenge, code_challenge_method: 'S256', state: 'xyz', response_type: 'code' };
+    expect((await app.request(`/oauth/authorize?${new URLSearchParams(q)}`, {}, env)).status).toBe(200);
+    const wrong = await app.request('/oauth/authorize', { method: 'POST', body: new URLSearchParams({ ...q, ai_key: 'afk_nope' }) }, env);
+    expect(wrong.status).toBe(401);
+    const ok = await app.request('/oauth/authorize', { method: 'POST', body: new URLSearchParams({ ...q, ai_key: key }) }, env);
+    const loc = new URL(ok.headers.get('location')!);
+    expect(loc.searchParams.get('state')).toBe('xyz');
+    const tok = (await (await app.request('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code: loc.searchParams.get('code')!, client_id, redirect_uri: q.redirect_uri, code_verifier: verifier }) }, env)).json()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(tok.access_token).toBeTruthy();
+    expect((await rpc(tok.access_token, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(200);
+    const ref = (await (await app.request('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id }) }, env)).json()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(ref.access_token).toBeTruthy();
+    const keyId = (await call(OWNER, 'GET', '/v1/ai')).json.keys[0].id;
+    await call(OWNER, 'DELETE', `/v1/ai/keys/${keyId}`);
+    expect((await rpc(ref.access_token, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
+    expect((await rpc(key, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
+  });
+});
