@@ -1,13 +1,13 @@
 import { Hono } from 'hono';
 import {
-  BookingInput, BookingUpdate, GuestInput, MilestoneInput, PaymentInput, balance, can, computeQuote, defaultMilestones,
+  BookingInput, BookingUpdate, GuestInput, MilestoneInput, PaymentInput, balance, computeQuote, defaultMilestones,
   holdExpiry, slotParts, todayIST, upiLink, type Addon,
 } from '@atithi/shared';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { all, audit, first, jsonArr, newId, nowIso, releaseExpiredHolds } from '../lib/db';
 import { ApiError, notFound, parse, parsePatch } from '../lib/errors';
-import { requireOrg, requirePerm } from '../middleware/auth';
+import { requireOrg, requirePerm, has } from '../middleware/auth';
 
 export const bookings = new Hono<AppEnv>();
 bookings.use('*', requireOrg, requirePerm('events.view'));
@@ -53,7 +53,7 @@ bookings.get('/', async (c) => {
   const withCancelled = c.req.query('cancelled') === '1';
   await releaseExpiredHolds(c.env.DB);
   const rows = await all<Record<string, unknown>>(c.env.DB, `${SELECT} WHERE b.org_id = ? AND b.date BETWEEN ? AND ?${withCancelled ? '' : " AND b.status != 'cancelled'"} ORDER BY b.date, b.slot LIMIT 1000`, c.get('orgId'), from, to);
-  const money = can(c.get('role'), 'money.view');
+  const money = has(c, 'money.view');
   return c.json({ bookings: rows.map((r) => redact(bookingRow(r), money)) });
 });
 
@@ -61,7 +61,7 @@ bookings.get('/:id', async (c) => {
   const db = c.env.DB;
   const orgId = c.get('orgId');
   const b = await load(db, orgId, c.req.param('id'));
-  const money = can(c.get('role'), 'money.view');
+  const money = has(c, 'money.view');
   const [milestones, payments, guests, org, pkg] = await Promise.all([
     money ? all(db, 'SELECT id, seq, label, due_paise AS duePaise, due_date AS dueDate FROM milestones WHERE booking_id = ? ORDER BY seq', b.id) : Promise.resolve([]),
     money ? all(db, 'SELECT id, milestone_id AS milestoneId, amount_paise AS amountPaise, method, reference, paid_on AS paidOn FROM payments WHERE booking_id = ? ORDER BY paid_on, created_at', b.id) : Promise.resolve([]),
