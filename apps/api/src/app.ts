@@ -13,11 +13,12 @@ import { me } from './routes/me';
 import { org, orgsOpen } from './routes/orgs';
 import { insights, reports } from './routes/reports';
 import { customers, rooms } from './routes/rooms';
+import { team } from './routes/team';
 
 export function createApp() {
   const app = new Hono<AppEnv>();
   // The Android app is not a browser, so CORS only matters for the Phase 2 web console.
-  app.use('/v1/*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type', 'x-org-id'], allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'], maxAge: 600 }));
+  app.use('/v1/*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type', 'x-org-id', 'x-staff-pin'], allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'], maxAge: 600 }));
 
   app.get('/v1/health', (c) => c.json({ ok: true, service: 'atithiflow-api', at: new Date().toISOString() }));
 
@@ -36,6 +37,8 @@ export function createApp() {
   app.route('/v1/customers', customers);
   app.route('/v1/reports', reports);
   app.route('/v1/insights', insights);
+  // Phase 3
+  app.route('/v1/team', team);
 
   app.notFound((c) => c.json(errorBody('not_found', 'No such route.'), 404));
   app.onError((err, c) => {
