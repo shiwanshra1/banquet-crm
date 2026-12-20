@@ -1,0 +1,252 @@
+import { Hono } from 'hono';
+import { MenuItemInput, OpenOrderInput, OrderLinesInput, PayOrderInput, TableInput, can, gstBreakup, todayIST, upiLink } from '@atithi/shared';
+import type { z } from 'zod';
+import type { AppEnv } from '../env';
+import { all, audit, first, newId, nowIso } from '../lib/db';
+import { ApiError, notFound, parse } from '../lib/errors';
+import { requireOrg, requirePerm } from '../middleware/auth';
+
+export const cafe = new Hono<AppEnv>();
+cafe.use('*', requireOrg, requirePerm('pos.use'));
+
+/** Menu and tables are set up by the owner or the kitchen/store manager. */
+const setup = requirePerm('inventory.manage');
+
+// ── Tables ────────────────────────────────────────────────────────────────
+cafe.get('/tables', async (c) => {
+  const rows = await all<Record<string, unknown>>(
+    c.env.DB,
+    `SELECT t.id, t.name, t.seats, t.zone, o.id AS order_id, o.opened_at, o.guest_name,
+       (SELECT COALESCE(SUM(l.qty * l.price_paise), 0) FROM order_lines l WHERE l.order_id = o.id) AS subtotal,
+       (SELECT COUNT(*) FROM order_lines l WHERE l.order_id = o.id AND l.kot = 'new') AS unsent
+     FROM cafe_tables t LEFT JOIN orders o ON o.table_id = t.id AND o.status = 'open'
+     WHERE t.org_id = ? AND t.active = 1 ORDER BY t.zone, t.name`,
+    c.get('orgId'),
+  );
+  return c.json({
+    tables: rows.map((r) => ({
+      id: r.id, name: r.name, seats: r.seats, zone: r.zone,
+      order: r.order_id ? { id: r.order_id, openedAt: r.opened_at, guestName: r.guest_name, subtotalPaise: r.subtotal, unsent: r.unsent } : null,
+    })),
+  });
+});
+
+cafe.post('/tables', setup, async (c) => {
+  const body = (await c.req.json()) as { tables?: unknown };
+  const list = Array.isArray(body?.tables) ? body.tables.map((t) => parse(TableInput, t)) : [parse(TableInput, body)];
+  await c.env.DB.batch(list.map((t) => c.env.DB.prepare('INSERT INTO cafe_tables (id, org_id, name, seats, zone) VALUES (?, ?, ?, ?, ?)').bind(newId('tb'), c.get('orgId'), t.name, t.seats, t.zone)));
+  return c.json({ added: list.length }, 201);
+});
+
+cafe.delete('/tables/:id', setup, async (c) => {
+  await c.env.DB.prepare('UPDATE cafe_tables SET active = 0 WHERE id = ? AND org_id = ?').bind(c.req.param('id'), c.get('orgId')).run();
+  return c.json({ ok: true });
+});
+
+// ── Menu ──────────────────────────────────────────────────────────────────
+cafe.get('/menu', async (c) => {
+  const items = await all<Record<string, unknown>>(c.env.DB, 'SELECT * FROM menu_items WHERE org_id = ? ORDER BY category, name', c.get('orgId'));
+  const lines = await all<{ menu_item_id: string; item_id: string; qty: number; name: string; unit: string; cost_paise: number }>(
+    c.env.DB,
+    'SELECT l.menu_item_id, l.item_id, l.qty, i.name, i.unit, i.cost_paise FROM menu_item_lines l JOIN menu_items m ON m.id = l.menu_item_id JOIN items i ON i.id = l.item_id WHERE m.org_id = ?',
+    c.get('orgId'),
+  );
+  const showCost = can(c.get('role'), 'money.view') || can(c.get('role'), 'inventory.manage');
+  return c.json({
+    menu: items.map((m) => {
+      const ls = lines.filter((l) => l.menu_item_id === m.id);
+      const cost = Math.round(ls.reduce((s, l) => s + l.qty * l.cost_paise, 0));
+      return {
+        id: m.id, name: m.name, category: m.category, pricePaise: m.price_paise, diet: m.diet, active: m.active === 1,
+        lines: ls.map((l) => ({ itemId: l.item_id, name: l.name, unit: l.unit, qty: l.qty })),
+        ...(showCost ? { costPaise: cost, foodCostPct: Number(m.price_paise) ? Math.round((cost / Number(m.price_paise)) * 1000) / 10 : null } : {}),
+      };
+    }),
+  });
+});
+
+async function writeMenuItem(db: D1Database, orgId: string, id: string, m: z.infer<typeof MenuItemInput>, create: boolean) {
+  if (m.lines.length) {
+    const ids = [...new Set(m.lines.map((l) => l.itemId))];
+    const known = await all(db, `SELECT id FROM items WHERE org_id = ? AND id IN (${ids.map(() => '?').join(',')})`, orgId, ...ids);
+    if (known.length !== ids.length) throw notFound('Stock item');
+  }
+  await db.batch([
+    create
+      ? db.prepare('INSERT INTO menu_items (id, org_id, name, category, price_paise, diet) VALUES (?, ?, ?, ?, ?, ?)').bind(id, orgId, m.name, m.category, m.pricePaise, m.diet)
+      : db.prepare('UPDATE menu_items SET name = ?, category = ?, price_paise = ?, diet = ? WHERE id = ? AND org_id = ?').bind(m.name, m.category, m.pricePaise, m.diet, id, orgId),
+    db.prepare('DELETE FROM menu_item_lines WHERE menu_item_id = ?').bind(id),
+    ...m.lines.map((l) => db.prepare('INSERT INTO menu_item_lines (menu_item_id, item_id, qty) VALUES (?, ?, ?)').bind(id, l.itemId, l.qty)),
+  ]);
+}
+
+cafe.post('/menu', setup, async (c) => {
+  const m = parse(MenuItemInput, await c.req.json());
+  const id = newId('mi');
+  await writeMenuItem(c.env.DB, c.get('orgId'), id, m, true);
+  return c.json({ id }, 201);
+});
+
+cafe.put('/menu/:id', setup, async (c) => {
+  const m = parse(MenuItemInput, await c.req.json());
+  if (!(await first(c.env.DB, 'SELECT 1 AS x FROM menu_items WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId')))) throw notFound('Dish');
+  await writeMenuItem(c.env.DB, c.get('orgId'), c.req.param('id'), m, false);
+  return c.json({ ok: true });
+});
+
+/** Hide or show a dish (sold out today). */
+cafe.post('/menu/:id/:action{hide|show}', setup, async (c) => {
+  await c.env.DB.prepare('UPDATE menu_items SET active = ? WHERE id = ? AND org_id = ?').bind(c.req.param('action') === 'show' ? 1 : 0, c.req.param('id'), c.get('orgId')).run();
+  return c.json({ ok: true });
+});
+
+// ── Orders ────────────────────────────────────────────────────────────────
+async function loadOrder(db: D1Database, orgId: string, id: string) {
+  const o = await first<Record<string, unknown>>(db, 'SELECT o.*, t.name AS table_name FROM orders o LEFT JOIN cafe_tables t ON t.id = o.table_id WHERE o.id = ? AND o.org_id = ?', id, orgId);
+  if (!o) throw notFound('Order');
+  const lines = await all<{ id: string; menu_item_id: string; name: string; diet: string; qty: number; price_paise: number; note: string; kot: string }>(
+    db,
+    'SELECT l.id, l.menu_item_id, m.name, m.diet, l.qty, l.price_paise, l.note, l.kot FROM order_lines l JOIN menu_items m ON m.id = l.menu_item_id WHERE l.order_id = ? ORDER BY l.created_at',
+    id,
+  );
+  const subtotal = lines.reduce((s, l) => s + l.qty * l.price_paise, 0);
+  const discount = Math.min(Number(o.discount_paise), subtotal);
+  const gst = gstBreakup(subtotal - discount, Number(o.gst_percent));
+  return {
+    id: String(o.id), tableId: (o.table_id as string) ?? undefined, tableName: (o.table_name as string) ?? undefined, status: String(o.status),
+    guestName: String(o.guest_name ?? ''), guestPhone: (o.guest_phone as string) ?? undefined, openedAt: String(o.opened_at), closedAt: (o.closed_at as string) ?? undefined,
+    payMethod: (o.pay_method as string) ?? undefined, gstPercent: Number(o.gst_percent),
+    lines: lines.map((l) => ({ id: l.id, menuItemId: l.menu_item_id, name: l.name, diet: l.diet, qty: l.qty, pricePaise: l.price_paise, note: l.note, kot: l.kot })),
+    subtotalPaise: subtotal, discountPaise: discount, gst, totalPaise: subtotal - discount + gst.total,
+  };
+}
+
+/** Open an order on a table (or a takeaway with no table). One open order per table. */
+cafe.post('/orders', async (c) => {
+  const b = parse(OpenOrderInput, await c.req.json());
+  const db = c.env.DB;
+  if (b.tableId && !(await first(db, 'SELECT 1 AS x FROM cafe_tables WHERE id = ? AND org_id = ? AND active = 1', b.tableId, c.get('orgId')))) throw notFound('Table');
+  const id = newId('or');
+  try {
+    await db.prepare('INSERT INTO orders (id, org_id, table_id, guest_name, guest_phone, opened_by, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, c.get('orgId'), b.tableId ?? null, b.guestName, b.guestPhone || null, c.get('caller').uid, nowIso()).run();
+  } catch (e) {
+    if (/UNIQUE|constraint/i.test(String(e))) {
+      const open = await first<{ id: string }>(db, "SELECT id FROM orders WHERE table_id = ? AND status = 'open'", b.tableId);
+      throw new ApiError(409, 'table_busy', 'This table already has an open order.', { orderId: open?.id });
+    }
+    throw e;
+  }
+  return c.json({ id }, 201);
+});
+
+cafe.get('/orders', async (c) => {
+  const date = c.req.query('date') ?? todayIST();
+  const status = c.req.query('status') ?? 'paid';
+  // Orders are stamped in UTC; an IST day runs 18:30 UTC the day before → 18:30 UTC.
+  const start = new Date(Date.parse(`${date}T00:00:00+05:30`)).toISOString();
+  const end = new Date(Date.parse(`${date}T00:00:00+05:30`) + 86_400_000).toISOString();
+  const rows = await all<{ id: string }>(c.env.DB, `SELECT id FROM orders WHERE org_id = ? AND status = ? AND ${status === 'open' ? '1 = 1' : 'closed_at >= ? AND closed_at < ?'} ORDER BY opened_at DESC LIMIT 200`, ...(status === 'open' ? [c.get('orgId'), status] : [c.get('orgId'), status, start, end]));
+  const orders = await Promise.all(rows.map((r) => loadOrder(c.env.DB, c.get('orgId'), r.id)));
+  const money = can(c.get('role'), 'money.view');
+  const byMethod: Record<string, number> = {};
+  for (const o of orders) if (o.status === 'paid' && o.payMethod) byMethod[o.payMethod] = (byMethod[o.payMethod] ?? 0) + o.totalPaise;
+  return c.json({ date, orders, ...(money ? { salesPaise: orders.filter((o) => o.status === 'paid').reduce((s, o) => s + o.totalPaise, 0), byMethod } : {}) });
+});
+
+cafe.get('/orders/:id', async (c) => c.json({ order: await loadOrder(c.env.DB, c.get('orgId'), c.req.param('id')) }));
+
+async function openOrder(db: D1Database, orgId: string, id: string) {
+  const o = await first<{ status: string }>(db, 'SELECT status FROM orders WHERE id = ? AND org_id = ?', id, orgId);
+  if (!o) throw notFound('Order');
+  if (o.status !== 'open') throw new ApiError(409, 'closed', `This order is already ${o.status}.`);
+}
+
+cafe.post('/orders/:id/lines', async (c) => {
+  const { lines } = parse(OrderLinesInput, await c.req.json());
+  const db = c.env.DB;
+  await openOrder(db, c.get('orgId'), c.req.param('id'));
+  const ids = [...new Set(lines.map((l) => l.menuItemId))];
+  const menu = await all<{ id: string; price_paise: number }>(db, `SELECT id, price_paise FROM menu_items WHERE org_id = ? AND active = 1 AND id IN (${ids.map(() => '?').join(',')})`, c.get('orgId'), ...ids);
+  if (menu.length !== ids.length) throw new ApiError(409, 'unavailable', 'A dish is not on the menu right now.');
+  const price = new Map(menu.map((m) => [m.id, m.price_paise]));
+  const at = nowIso();
+  await db.batch(lines.map((l) => db.prepare('INSERT INTO order_lines (id, order_id, menu_item_id, qty, price_paise, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(newId('ol'), c.req.param('id'), l.menuItemId, l.qty, price.get(l.menuItemId), l.note, at)));
+  return c.json({ order: await loadOrder(db, c.get('orgId'), c.req.param('id')) }, 201);
+});
+
+/** Remove a line the kitchen has not seen yet. */
+cafe.delete('/orders/:id/lines/:lineId', async (c) => {
+  await openOrder(c.env.DB, c.get('orgId'), c.req.param('id'));
+  const r = await c.env.DB.prepare("DELETE FROM order_lines WHERE id = ? AND order_id = ? AND kot = 'new'").bind(c.req.param('lineId'), c.req.param('id')).run();
+  if (!r.meta.changes) throw new ApiError(409, 'sent', 'The kitchen already has this. Ask the kitchen before removing it.');
+  return c.json({ order: await loadOrder(c.env.DB, c.get('orgId'), c.req.param('id')) });
+});
+
+/** KOT: sends all new lines to the kitchen and returns the slip text. */
+cafe.post('/orders/:id/kot', async (c) => {
+  const db = c.env.DB;
+  await openOrder(db, c.get('orgId'), c.req.param('id'));
+  const o = await loadOrder(db, c.get('orgId'), c.req.param('id'));
+  const fresh = o.lines.filter((l) => l.kot === 'new');
+  if (!fresh.length) throw new ApiError(409, 'nothing_new', 'Nothing new to send to the kitchen.');
+  await db.prepare("UPDATE order_lines SET kot = 'sent' WHERE order_id = ? AND kot = 'new'").bind(o.id).run();
+  const slip = [`KOT · ${o.tableName ?? 'Takeaway'} · ${new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}`, ...fresh.map((l) => `${l.qty} × ${l.name}${l.note ? ` (${l.note})` : ''}`)].join('\n');
+  return c.json({ slip, sent: fresh.length });
+});
+
+/** Kitchen screen: everything sent and not yet served, oldest first. */
+cafe.get('/kitchen', async (c) => {
+  const rows = await all(
+    c.env.DB,
+    `SELECT l.id, l.order_id AS orderId, t.name AS tableName, m.name, l.qty, l.note, l.created_at AS createdAt
+     FROM order_lines l JOIN orders o ON o.id = l.order_id JOIN menu_items m ON m.id = l.menu_item_id LEFT JOIN cafe_tables t ON t.id = o.table_id
+     WHERE o.org_id = ? AND o.status = 'open' AND l.kot = 'sent' ORDER BY l.created_at`,
+    c.get('orgId'),
+  );
+  return c.json({ lines: rows });
+});
+
+cafe.post('/kitchen/:lineId/served', async (c) => {
+  await c.env.DB.prepare("UPDATE order_lines SET kot = 'served' WHERE id = ? AND order_id IN (SELECT id FROM orders WHERE org_id = ?)").bind(c.req.param('lineId'), c.get('orgId')).run();
+  return c.json({ ok: true });
+});
+
+/** Bill preview with a UPI QR link for the exact amount. */
+cafe.get('/orders/:id/bill', async (c) => {
+  const o = await loadOrder(c.env.DB, c.get('orgId'), c.req.param('id'));
+  const org = await first<{ name: string; upi_id: string | null }>(c.env.DB, 'SELECT name, upi_id FROM orgs WHERE id = ?', c.get('orgId'));
+  return c.json({ order: o, upi: org?.upi_id && o.totalPaise > 0 ? upiLink({ upiId: org.upi_id, payeeName: org.name, amountPaise: o.totalPaise, note: `Bill ${o.tableName ?? ''}`.trim(), ref: o.id }) : undefined });
+});
+
+/**
+ * Settle: closes the order and takes each dish's recipe out of stock (as kitchen issues). A sale is never
+ * blocked by stock: if the books say there is not enough, the item simply shows as short on the reorder list.
+ */
+cafe.post('/orders/:id/pay', async (c) => {
+  const p = parse(PayOrderInput, await c.req.json());
+  const db = c.env.DB;
+  const orgId = c.get('orgId');
+  await openOrder(db, orgId, c.req.param('id'));
+  const o = await loadOrder(db, orgId, c.req.param('id'));
+  if (!o.lines.length) throw new ApiError(409, 'empty', 'Add a dish before billing.');
+  const recipe = await all<{ menu_item_id: string; item_id: string; qty: number }>(db, `SELECT menu_item_id, item_id, qty FROM menu_item_lines WHERE menu_item_id IN (${o.lines.map(() => '?').join(',')})`, ...o.lines.map((l) => l.menuItemId));
+  const use = new Map<string, number>();
+  for (const l of o.lines) for (const r of recipe.filter((x) => x.menu_item_id === l.menuItemId)) use.set(r.item_id, (use.get(r.item_id) ?? 0) + r.qty * l.qty);
+  const at = nowIso();
+  await db.batch([
+    db.prepare("UPDATE orders SET status = 'paid', pay_method = ?, discount_paise = ?, guest_phone = COALESCE(?, guest_phone), closed_at = ? WHERE id = ?").bind(p.method, p.discountPaise, p.guestPhone || null, at, o.id),
+    db.prepare("UPDATE order_lines SET kot = 'served' WHERE order_id = ?").bind(o.id),
+    ...[...use].map(([itemId, q]) => db.prepare("INSERT INTO stock_moves (id, org_id, item_id, type, qty, note, by_uid, created_at) VALUES (?, ?, ?, 'issue', ?, ?, ?, ?)").bind(newId('mv'), orgId, itemId, -Math.round(q * 1000) / 1000, `Cafe order ${o.id}`, c.get('caller').uid, at)),
+    audit(db, { orgId, uid: c.get('caller').uid, action: 'paid', entity: 'order', entityId: o.id }),
+  ]);
+  return c.json({ order: await loadOrder(db, orgId, o.id) });
+});
+
+cafe.post('/orders/:id/cancel', async (c) => {
+  await openOrder(c.env.DB, c.get('orgId'), c.req.param('id'));
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE orders SET status = 'cancelled', closed_at = ? WHERE id = ?").bind(nowIso(), c.req.param('id')),
+    audit(c.env.DB, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'cancelled', entity: 'order', entityId: c.req.param('id') }),
+  ]);
+  return c.json({ ok: true });
+});
