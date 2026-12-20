@@ -189,3 +189,86 @@ describe('outlet stock and restaurant billing', () => {
     expect((await call(OWNER, 'GET', `/v1/stock/at/${restId}`)).json.items.find((i: { id: string }) => i.id === itemId).onHand).toBe(8);
   });
 });
+
+describe('hotel operations', () => {
+  let deluxe = '';
+  let roomId = '';
+  let stayId = '';
+  it('sets up room types and numbers floors in one go', async () => {
+    const t = await call(OWNER, 'POST', '/v1/hotel/room-types', { roomTypes: [{ name: 'Deluxe', beds: 'King', baseRatePaise: 300000, weekendRatePaise: 350000, amenities: ['AC', 'TV'] }, { name: 'Suite', baseRatePaise: 900000 }] });
+    deluxe = t.json.ids[0];
+    const f = await call(OWNER, 'POST', '/v1/hotel/floors', { floors: [{ floor: '1', rooms: ['101', '102', '103'].map((n) => ({ number: n, roomTypeId: deluxe })) }, { floor: '2', rooms: [{ number: '201', roomTypeId: t.json.ids[1] }, { number: '101', roomTypeId: deluxe }] }] });
+    expect(f.json).toEqual({ added: 4, skipped: 1 });
+    const rooms = (await call(DESK, 'GET', '/v1/rooms')).json.rooms;
+    roomId = rooms.find((r: { number: string }) => r.number === '101').id;
+    expect(rooms.find((r: { number: string }) => r.number === '201').type).toBe('Suite');
+  });
+
+  it('quotes and reserves with the rate plan and GST slab', async () => {
+    const q = await call(DESK, 'GET', `/v1/hotel/quote?roomTypeId=${deluxe}&checkIn=${D(0)}&checkOut=${D(2)}&mealPlan=EP`);
+    expect(q.json.nights).toHaveLength(2);
+    expect(q.json.roomsFree).toBe(3);
+    const s = await call(DESK, 'POST', '/v1/rooms/stays', { roomId, guestName: 'John Smith', guestPhone: '9822233344', checkIn: D(0), checkOut: D(2), nationality: 'British', idType: 'passport', idNumber: 'X1234567', adults: 2 });
+    expect(s.status).toBe(201);
+    expect(s.json.gstPercent).toBe(5);
+    stayId = s.json.id;
+    await call(DESK, 'POST', `/v1/rooms/stays/${stayId}/in`);
+    expect((await call(DESK, 'GET', '/v1/hotel/form-c')).json.pending).toHaveLength(1);
+  });
+
+  it('builds one guest bill with restaurant charges, payments and an invoice number', async () => {
+    await call(DESK, 'POST', `/v1/hotel/stays/${stayId}/charges`, { kind: 'laundry', description: 'Laundry', amountPaise: 20000, gstPercent: 18 });
+    expect((await call(DESK, 'POST', `/v1/hotel/stays/${stayId}/charges`, { kind: 'discount', description: 'Sorry', amountPaise: 10000 })).status).toBe(403);
+    const f1 = await call(DESK, 'GET', `/v1/hotel/stays/${stayId}/folio`);
+    await call(DESK, 'POST', `/v1/hotel/stays/${stayId}/payments`, { amountPaise: f1.json.totals.totalPaise, method: 'upi' });
+    const f2 = await call(DESK, 'GET', `/v1/hotel/stays/${stayId}/folio`);
+    expect(f2.json.totals.balancePaise).toBe(0);
+    expect(f2.json.totals.taxes.map((t: { rate: number }) => t.rate).sort()).toEqual([18, 5]);
+    const out = await call(DESK, 'POST', `/v1/rooms/stays/${stayId}/out`);
+    expect(out.json.stay.invoiceNo).toMatch(/^INV\/\d{4}-\d{2}\/0001$/);
+    const hk = await call(DESK, 'GET', '/v1/hotel/housekeeping');
+    expect(hk.json.rooms.find((r: { id: string }) => r.id === roomId).hkStatus).toBe('dirty');
+  });
+
+  it('blocks a room for repairs and gives it back to housekeeping when fixed', async () => {
+    const t = await call(DESK, 'POST', '/v1/hotel/tickets', { kind: 'maintenance', title: 'AC leaking', roomId, blockRoom: true, priority: 'urgent' });
+    expect((await call(DESK, 'POST', '/v1/rooms/stays', { roomId, guestName: 'Late Guest', checkIn: D(0), checkOut: D(1) })).status).toBe(409);
+    await call(OWNER, 'PATCH', `/v1/hotel/tickets/${t.json.id}`, { status: 'done', resolution: 'Gas refilled' });
+    const hk = await call(DESK, 'GET', '/v1/hotel/housekeeping');
+    expect(hk.json.rooms.find((r: { id: string }) => r.id === roomId).hkStatus).toBe('dirty');
+    await call(DESK, 'PATCH', `/v1/hotel/rooms/${roomId}/hk`, { status: 'clean' });
+  });
+
+  it('closes the day, logs visitors, and shows the command centre and reports', async () => {
+    const g = await call(DESK, 'POST', '/v1/hotel/gate', { kind: 'vendor', name: 'Sharma Dairy', purpose: 'Milk delivery' });
+    await call(DESK, 'POST', `/v1/hotel/gate/${g.json.id}/out`);
+    const dc = await call(OWNER, 'GET', '/v1/hotel/day-close');
+    expect(dc.json.summary.rooms.available).toBe(4);
+    expect((await call(OWNER, 'POST', '/v1/hotel/day-close', { cashCountedPaise: 0 })).status).toBe(201);
+    expect((await call(OWNER, 'POST', '/v1/hotel/day-close', {})).status).toBe(409);
+    const cc = await call(OWNER, 'GET', '/v1/command');
+    expect(cc.status).toBe(200);
+    expect(cc.json.rooms.floorMap).toHaveLength(4);
+    expect(cc.json.outlets).toHaveLength(2);
+    expect(cc.json.inbox.approvals).toBeGreaterThan(0);
+    expect((await call(DESK, 'GET', '/v1/command')).status).toBe(403);
+    const fc = await call(OWNER, 'GET', '/v1/command/forecast');
+    expect(fc.json.nights).toHaveLength(14);
+    expect(fc.json.nights[0].rates).toHaveLength(2);
+    const gst = await call(OWNER, 'GET', '/v1/command/gst');
+    expect(gst.json.invoices).toHaveLength(1);
+    expect(gst.json.totals.gstPaise).toBeGreaterThan(0);
+    expect((await call(OWNER, 'GET', '/v1/command/budget')).json.outlets).toHaveLength(2);
+    expect((await call(OWNER, 'GET', '/v1/group')).json.properties).toHaveLength(1);
+  });
+
+  it('serves the public QR menu and takes guest feedback', async () => {
+    const res = await app.request(`/p/${orgId}/menu`, {}, env);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('Masala chai');
+    await call(OWNER, 'PATCH', '/v1/org', { reviewUrl: 'https://g.page/r/example/review' });
+    const fb = await app.request(`/p/${orgId}/feedback`, { method: 'POST', body: new URLSearchParams({ rating: '5', comment: 'Lovely stay', about: 'stay' }) }, env);
+    expect(await fb.text()).toContain('Google review');
+    expect((await call(OWNER, 'GET', '/v1/hotel/feedback')).json.average).toBe(5);
+  });
+});
