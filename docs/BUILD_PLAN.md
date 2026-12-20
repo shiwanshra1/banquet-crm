@@ -1,28 +1,23 @@
-# AtithiFlow CRM — Build Plan
+# Build plan
 
-## Phase 1 — Foundation & Specs
-- [x] `docs/PRD.md`, `docs/TRD.md`, `docs/decisions.md`, `docs/BUILD_PLAN.md`
-- [x] Monorepo scaffold (`pnpm-workspace.yaml`, `turbo.json`, `tsconfig.base.json`, `package.json`)
-- [x] `packages/shared` (Zod schemas, CRM/Inventory/ML/HRMS models, BOM, staffing, RBAC)
-- [x] `packages/server` (Firebase JWT verification via `jose`, custom token minting, RBAC guard)
-- [x] `packages/tokens` (Apple HIG-inspired neutral & system palette) & `packages/i18n` (`en`, `hi`)
+## Phase 1 — Core platform
+- [x] P1.0 Monorepo, docs, CI
+- [x] P1.1 `packages/shared`: models, RBAC, slots, quotes/GST, milestones, UPI link, BOM, ledger, lead score, enquiry parser (+ tests)
+- [x] P1.2 `apps/api`: D1 schema, auth middleware, orgs/members/invites, spaces, leads, bookings (no double booking), payments, guests, inventory, vendors, POs, reports (+ tests)
+- [x] P1.3 `apps/mobile`: design system + motion components
+- [x] P1.4 Sign-in, consent, property wizard, join with invite code
+- [x] P1.5 Leads, calendar, booking/quote/payments, BEO, guest list
+- [x] P1.6 Inventory: items, moves, recipes, reorder list, movers, vendors, POs, expected vs actual
+- [ ] P1.7 Founder: Firebase Android app + SHA-1, deploy Worker, build APK, field test
+- [ ] P1.8 Fixes from field test
 
-## Phase 2 — Backend, Database & ML Engine (`apps/api` + `firebase/`)
-- [x] Cloudflare D1 SQL migrations (`commodities`, `stock_movements`, `sales_daily`, `shift_logs`, `kb_articles`)
-- [x] Hono API routes (`/health`, `/workspace`, `/crm/leads`, `/crm/bookings`, `/ml/insights`, `/hrms/punch`, `/hrms/commands/:id`)
-- [x] Edge ML Engine (EWMA demand forecast, logistic lead scoring, BCG menu matrix, dynamic yield pricing, staffing ratios)
-- [x] Firebase `firestore.rules`, `firestore.indexes.json`, `firebase.json`
-- [x] Unit tests with Vitest for shared math, BOM reservations, RBAC, conflict guard, and API routes
-
-## Phase 3 — Personalized Hospitality Web App (`apps/web`)
-- [x] Next.js static export (`output: "export"`) + Tailwind CSS with Apple HIG-inspired responsive grids & grouped controls
-- [x] Workspace Personalization Switcher (`Unified`, `Banquet`, `Cafe`, `Hotel`) & RBAC Role Switcher (`Owner`, `Sales`, `Kitchen`, `HR`, `Staff`)
-- [x] Venue Calendar (conflict-proof slot holds, quotes, milestones, BEO)
-- [x] Leads & Guest 360° CRM
-- [x] Inventory & Sales Velocity Infographics + Knowledge Base
-- [x] ML Intelligence Studio (Menu Matrix + Dynamic Yield Pricing Simulator)
-- [x] Smart HRMS, NFC/Biometric/QR Tap-In, Live Floor Commands & Event Guest List Check-In
-
-## Phase 4 — Verification & GitHub Push
-- [x] Run `pnpm typecheck`, `pnpm test`, and `pnpm build` across all packages
-- [x] Commit & push all milestones to `https://github.com/shiwanshra1/banquet-crm`
+## Phase 2 — Intelligence and expansion
+- [x] P2.1 HRMS: staff, shifts (bulk per event), attendance (rotating 6-digit kiosk code + manual register), tasks, payroll (+ CSV for Excel)
+- [x] P2.2 Reports: revenue mix (events / cafe / rooms), collections, hall and room occupancy, food cost %, wastage, lead sources
+- [x] P2.3 Forecasts, in TypeScript inside the Worker (no Python, no extra service): plates to cook from past turnout,
+      per-plate price suggestion (season, weekend, demand), stock demand from upcoming events
+- [x] P2.4 Cafe: tables, menu with recipes, orders, kitchen slips + kitchen screen, bill with UPI QR, stock used on payment, daily sales
+- [x] P2.5 Hotel rooms: room grid, reservations (no double booking per night), check in / out
+- [x] P2.6 Guest 360°: one mobile number across enquiries, events, cafe and stays
+- [ ] P2.7 Founder: field test of Phase 2 with real staff
+- [ ] Deferred: push notifications (FCM), GPS geofence check-in, web console, iOS build
