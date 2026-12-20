@@ -11,3 +11,5 @@ export * from './inventory';
 export * from './hrms';
 export * from './forecast';
 export * from './phase2';
+export * from './phase3';
+export * from './hotel';
