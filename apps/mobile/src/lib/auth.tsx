@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInGoogle = useCallback(async () => {
     if (!hasFirebase) throw new SignInError('Google sign-in needs Firebase set up (google-services.json). Use the demo for now.');
-    GoogleSignin.configure({ webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID });
+    GoogleSignin.configure({ webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '109822278687-mtlalbp99ea5f3oksfkonbej123o6cnm.apps.googleusercontent.com' });
     try {
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       const res = await GoogleSignin.signIn();
