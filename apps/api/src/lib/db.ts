@@ -1,0 +1,56 @@
+/** Short sortable ids: time prefix + random. */
+export function newId(prefix: string): string {
+  const t = Date.now().toString(36);
+  const r = crypto.getRandomValues(new Uint8Array(6));
+  return `${prefix}_${t}${[...r].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 8)}`;
+}
+
+/** 6-character invite code without look-alike characters (0/O, 1/I). */
+export function inviteCode(): string {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint8Array(6));
+  return [...r].map((b) => A[b % A.length]).join('');
+}
+
+export const nowIso = () => new Date().toISOString();
+export const bool = (v: unknown) => v === 1 || v === true;
+export const jsonArr = <T>(s: unknown): T[] => {
+  try {
+    const v = JSON.parse(String(s ?? '[]'));
+    return Array.isArray(v) ? (v as T[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+export async function all<T = Record<string, unknown>>(db: D1Database, sql: string, ...args: unknown[]): Promise<T[]> {
+  const r = await db.prepare(sql).bind(...args).all<T>();
+  return r.results ?? [];
+}
+
+export async function first<T = Record<string, unknown>>(db: D1Database, sql: string, ...args: unknown[]): Promise<T | null> {
+  return (await db.prepare(sql).bind(...args).first<T>()) ?? null;
+}
+
+export async function run(db: D1Database, sql: string, ...args: unknown[]) {
+  return db.prepare(sql).bind(...args).run();
+}
+
+export function audit(db: D1Database, p: { orgId?: string; uid: string; action: string; entity: string; entityId?: string }) {
+  return db.prepare('INSERT INTO audit_log (id, org_id, uid, action, entity, entity_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(newId('au'), p.orgId ?? null, p.uid, p.action, p.entity, p.entityId ?? null, nowIso());
+}
+
+/** Cancels holds whose time ran out and frees their slots. Optional scope narrows it to one space+date. */
+export async function releaseExpiredHolds(db: D1Database, scope?: { spaceId: string; date: string }) {
+  const now = nowIso();
+  const where = scope ? ' AND space_id = ? AND date = ?' : '';
+  const args = scope ? [now, scope.spaceId, scope.date] : [now];
+  const expired = await all<{ id: string }>(db, `SELECT id FROM bookings WHERE status = 'hold' AND hold_expires_at <= ?${where}`, ...args);
+  if (!expired.length) return 0;
+  const stmts = expired.flatMap(({ id }) => [
+    db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ? AND status = 'hold'").bind(id),
+    db.prepare('DELETE FROM booking_slots WHERE booking_id = ?').bind(id),
+  ]);
+  await db.batch(stmts);
+  return expired.length;
+}
