@@ -21,3 +21,21 @@
 - [x] P2.6 Guest 360°: one mobile number across enquiries, events, cafe and stays
 - [ ] P2.7 Founder: field test of Phase 2 with real staff
 - [ ] Deferred: push notifications (FCM), GPS geofence check-in, web console, iOS build
+
+## Phase 3 — The hotel owner's view (one phase, built Dec 2026)
+- [x] P3.1 Setup wizard: property details, outlets (own or shared kitchen & store), room types & rates, "N floors × M rooms"
+- [x] P3.2 Logins: 13 roles, owner approves join requests (property code / QR), pre-approved emails, per-person permission ticks,
+      outlet limits, instant removal, 4-digit PIN for a shared phone. Google sign-in only.
+- [x] P3.3 Approvals inbox (discount over limit, petty cash, leave, salary advance, purchase orders) and activity feed
+- [x] P3.4 Enquiry / call log in 3 taps, returning-guest lookup, follow-ups, stats (conversion, lost demand, busy-hour heat map)
+- [x] P3.5 Stock per outlet store, transfers, use/waste per outlet; staff board (check-ins only, no GPS)
+- [x] P3.6 Hotel: guest bill (folio) with room/meal/extra charges, payments, GST split, invoice numbers, typed ID + Form C,
+      rate plans & seasons, corporate accounts, housekeeping board, repair tickets that block rooms, night audit
+- [x] P3.7 Command centre (money vs target, floor map, outlets, people, inbox, alerts, no-show risk), 14-night forecast
+      with suggested rates, GST summary, budget vs actual, all-properties view
+- [x] P3.8 Registers: shift handover, petty cash, gate register, leave; guest feedback QR + QR menu (public pages)
+- [x] P3.9 Excel in (paste rows: rooms, staff, items, menu, vendors) and out (CSV links)
+- [x] P3.10 Claude / ChatGPT connector (MCP, OAuth): owner only, read-only, guest details hidden by default, on/off, keys, query log
+- [ ] P3.11 Founder: field test with a real hotel
+- Not doing (free tier): photos/uploads, in-app chatbot, GPS tracking
+
