@@ -1,3 +1,9 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# Native/binary packages allowed to run their install scripts (pnpm 10 blocks others by default).
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+  - sharp
