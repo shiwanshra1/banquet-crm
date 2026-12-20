@@ -1,22 +1,24 @@
 {
-  "name": "atithiflow-crm",
+  "name": "atithiflow",
   "private": true,
-  "packageManager": "pnpm@10.28.0",
-  "engines": {
-    "node": ">=22"
-  },
+  "packageManager": "pnpm@10.34.10",
+  "engines": { "node": ">=22" },
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
+    "dev:mobile": "pnpm --filter @atithi/mobile dev",
+    "dev:api": "pnpm --filter @atithi/api dev",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "lint": "turbo run lint",
+    "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "db:migrate:local": "pnpm --filter @atithi/api db:migrate:local"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "prettier": "^3.10.2",
     "turbo": "^2.11.14",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0"
   }
 }
