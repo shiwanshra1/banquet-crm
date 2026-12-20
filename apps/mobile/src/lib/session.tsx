@@ -27,6 +27,8 @@ interface SessionCtx {
   ready: boolean;
   error: string | null;
   can: (p: Permission) => boolean;
+  /** Outlets this person may work in (null = all). */
+  outlets: string[] | null;
   reload: () => Promise<Me | null>;
   switchOrg: (id: string) => void;
 }
@@ -44,6 +46,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [orgId, setOrgId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [perms, setPerms] = useState<{ org: string; perms: Permission[]; outlets: string[] | null } | null>(null);
   const orgRef = useRef<string | null>(null);
   orgRef.current = orgId;
 
@@ -87,11 +90,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void AsyncStorage.setItem('orgId', id);
   }, []);
 
+  // The server's list wins: owners can tick or untick single permissions for a person.
+  useEffect(() => {
+    if (!orgId || !me) return;
+    let alive = true;
+    api.get<{ perms: Permission[]; outlets: string[] | null }>('/v1/org')
+      .then((r) => alive && setPerms({ org: orgId, perms: r.perms, outlets: r.outlets }))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [orgId, me]);
+
   const org = me?.orgs.find((o) => o.id === orgId) ?? null;
   const role = org?.role ?? null;
+  const mine = perms && perms.org === orgId ? perms : null;
   const value = useMemo<SessionCtx>(
-    () => ({ me, org, role, ready, error, can: (p) => (role ? can(role, p) : false), reload, switchOrg }),
-    [me, org, role, ready, error, reload, switchOrg],
+    () => ({ me, org, role, ready, error, can: (p) => (mine ? mine.perms.includes(p) : role ? can(role, p) : false), outlets: mine?.outlets ?? null, reload, switchOrg }),
+    [me, org, role, ready, error, mine, reload, switchOrg],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
