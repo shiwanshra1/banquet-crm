@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
-import { addDays, can, computeQuote, todayIST, type Addon } from '@atithi/shared';
+import { addDays, computeQuote, todayIST, type Addon } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, first, jsonArr, releaseExpiredHolds } from '../lib/db';
-import { requireOrg } from '../middleware/auth';
+import { requireOrg, has } from '../middleware/auth';
 
 export const dashboard = new Hono<AppEnv>();
 dashboard.use('*', requireOrg);
@@ -24,7 +24,7 @@ dashboard.get('/', async (c) => {
      WHERE b.org_id = ? AND b.date BETWEEN ? AND ? AND b.status IN ('hold', 'confirmed') ORDER BY b.date, b.slot`,
     orgId, today, week,
   );
-  const money = can(role, 'money.view');
+  const money = has(c, 'money.view');
   const upcoming = events.map((e) => {
     const total = computeQuote({ guests: Number(e.guests), platePaise: Number(e.plate_paise), rentPaise: Number(e.rent_paise), addons: jsonArr<Addon>(e.addons_json), gstPercent: Number(e.gst_percent) }).total;
     return {
@@ -41,7 +41,7 @@ dashboard.get('/', async (c) => {
     holdsExpiringSoon: upcoming.filter((e) => e.status === 'hold' && e.holdExpiresAt && Date.parse(String(e.holdExpiresAt)) - Date.now() < 24 * 3_600_000).length,
   };
 
-  if (can(role, 'crm.manage')) {
+  if (has(c, 'crm.manage')) {
     const leadStats = await first<{ open: number; fresh: number; won30: number; lost30: number }>(
       db,
       `SELECT SUM(CASE WHEN stage NOT IN ('won','lost') THEN 1 ELSE 0 END) AS open,
@@ -73,7 +73,7 @@ dashboard.get('/', async (c) => {
       overduePaise: overdue?.v ?? 0,
     };
   }
-  if (can(role, 'inventory.view')) {
+  if (has(c, 'inventory.view')) {
     const low = await first<{ n: number }>(
       db,
       `SELECT COUNT(*) AS n FROM items i WHERE i.org_id = ? AND i.active = 1
