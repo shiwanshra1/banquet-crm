@@ -26,15 +26,17 @@ export const CheckInInput = z.object({ code: z.string().regex(/^\d{6}$/, 'The co
 export const TaskInput = z.object({ title: z.string().trim().min(2).max(200), bookingId: id.optional(), staffId: id.optional(), dueDate: isoDate.optional() });
 
 // ── Cafe ──────────────────────────────────────────────────────────────────
-export const TableInput = z.object({ name: z.string().trim().min(1).max(30), seats: z.number().int().min(1).max(50).default(4), zone: z.string().max(40).default('') });
+export const TableInput = z.object({ name: z.string().trim().min(1).max(30), seats: z.number().int().min(1).max(50).default(4), zone: z.string().max(40).default(''), outletId: id.optional() });
 export const MenuItemInput = z.object({
   name: z.string().trim().min(2).max(80),
   category: z.string().trim().min(2).max(40).default('other'),
   pricePaise: paise,
   diet: z.enum(DIETS).default('veg'),
+  /** Sold only at this outlet; leave out to sell everywhere. */
+  outletId: id.optional().nullable(),
   lines: z.array(z.object({ itemId: id, qty: z.number().positive().max(100) })).max(50).default([]),
 });
-export const OpenOrderInput = z.object({ tableId: id.optional(), guestName: z.string().max(120).default(''), guestPhone: phone.optional().or(z.literal('')) });
+export const OpenOrderInput = z.object({ tableId: id.optional(), outletId: id.optional(), stayId: id.optional(), guestName: z.string().max(120).default(''), guestPhone: phone.optional().or(z.literal('')) });
 export const OrderLinesInput = z.object({ lines: z.array(z.object({ menuItemId: id, qty: z.number().int().min(1).max(100), note: z.string().max(120).default('') })).min(1).max(100) });
 export const PayOrderInput = z.object({ method: z.enum(['upi', 'cash', 'card']), discountPaise: paise.default(0), guestPhone: phone.optional().or(z.literal('')) });
 
