@@ -18,6 +18,10 @@ fast/slow items, expiring stock, purchase orders, used-vs-planned per event.
 Phase 2 (this code too): staff and attendance (rotating code at the entrance), shifts, tasks, payroll CSV;
 cafe tables, orders, kitchen screen, bills with UPI QR; hotel room grid and reservations; owner reports;
 plates-to-cook and price suggestions; guest history by mobile number.
+Phase 3 (this code too): setup wizard (outlets, room types, floors), role logins with owner approval and PINs,
+approvals inbox, enquiry log + stats, stock per outlet, guest bill with GST invoice, housekeeping, repairs,
+night audit, command centre with charts, forecast & rates, GST and budget reports, Excel in/out,
+registers (handover, petty cash, gate, leave), feedback & menu QR, and a read-only Claude/ChatGPT connector.
 Later: push notifications, web console, iOS — see `docs/BUILD_PLAN.md`.
 
 ---
