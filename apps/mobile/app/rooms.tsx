@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
+import { router } from 'expo-router';
 import { addDays, todayIST, type IsoDate } from '@atithi/shared';
 import { AppText, Badge, BigButton, Card, ChipPicker, DateField, EmptyState, HoldToConfirm, KeyValue, ListRow, Loading, PressScale, Screen, Segmented, Sheet, TextField } from '@/components';
 import { color, pastel } from '@/theme';
@@ -154,9 +155,10 @@ export default function Rooms() {
             <KeyValue k="Stay" v={`${dateLabel(open.checkIn)} → ${dateLabel(open.checkOut)}`} />
             <KeyValue k="Nights" v={String(open.nights)} />
             <KeyValue k="Total incl. GST" v={formatINR(open.totalPaise)} bold />
+            {open.status !== 'cancelled' ? <BigButton variant="secondary" icon="receipt-text-outline" label="Guest bill, ID & payments" onPress={() => { setOpen(null); router.push(`/folio/${open.id}` as never); }} /> : null}
             {open.guestPhone ? <BigButton variant="soft" icon="phone-outline" label="Call guest" onPress={() => void Linking.openURL(`tel:${open.guestPhone}`)} /> : null}
             {open.status === 'reserved' ? <BigButton variant="success" icon="login-variant" label="Check in" onPress={() => void act(open, 'in')} loading={busy} /> : null}
-            {open.status === 'in' ? <BigButton icon="logout-variant" label="Check out" onPress={() => void act(open, 'out')} loading={busy} /> : null}
+            {open.status === 'in' ? <BigButton icon="logout-variant" label="Check out (opens the bill)" onPress={() => { setOpen(null); router.push(`/folio/${open.id}` as never); }} /> : null}
             {open.status === 'reserved' ? <HoldToConfirm label="Hold to cancel reservation" holdLabel="Keep holding…" icon="close-circle-outline" onConfirm={() => void act(open, 'cancelled')} /> : null}
           </>
         ) : null}
