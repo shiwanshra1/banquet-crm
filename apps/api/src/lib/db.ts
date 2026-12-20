@@ -36,8 +36,34 @@ export async function run(db: D1Database, sql: string, ...args: unknown[]) {
   return db.prepare(sql).bind(...args).run();
 }
 
-export function audit(db: D1Database, p: { orgId?: string; uid: string; action: string; entity: string; entityId?: string }) {
-  return db.prepare('INSERT INTO audit_log (id, org_id, uid, action, entity, entity_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(newId('au'), p.orgId ?? null, p.uid, p.action, p.entity, p.entityId ?? null, nowIso());
+/** One line in the activity feed. `summary` is the readable text the owner sees ("Logged a wedding enquiry from Sharma"). */
+export function audit(db: D1Database, p: { orgId?: string; uid: string; action: string; entity: string; entityId?: string; summary?: string }) {
+  return db.prepare('INSERT INTO audit_log (id, org_id, uid, action, entity, entity_id, at, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(newId('au'), p.orgId ?? null, p.uid, p.action, p.entity, p.entityId ?? null, nowIso(), p.summary ?? null);
+}
+
+/** SHA-256 hex of a string (keys, tokens, PINs are stored only as hashes). */
+export async function sha256(s: string): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** URL-safe random token. */
+export function randomToken(bytes = 24): string {
+  const r = crypto.getRandomValues(new Uint8Array(bytes));
+  return btoa(String.fromCharCode(...r)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Builds "col = ?" SET clauses from an object, skipping undefined values. */
+export function setClause(cols: Record<string, unknown>): { sql: string; args: unknown[] } | null {
+  const set = Object.entries(cols).filter(([, v]) => v !== undefined);
+  if (!set.length) return null;
+  return { sql: set.map(([k]) => `${k} = ?`).join(', '), args: set.map(([, v]) => v) };
+}
+
+/** Start and end (UTC ISO) of an IST calendar day, for timestamp columns. */
+export function istDayRange(date: string): { start: string; end: string } {
+  const t = Date.parse(`${date}T00:00:00+05:30`);
+  return { start: new Date(t).toISOString(), end: new Date(t + 86_400_000).toISOString() };
 }
 
 /** Cancels holds whose time ran out and frees their slots. Optional scope narrows it to one space+date. */
