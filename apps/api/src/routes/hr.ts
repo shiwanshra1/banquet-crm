@@ -1,12 +1,12 @@
 import { Hono } from 'hono';
 import {
-  CheckInInput, MarkInput, ShiftInput, StaffInput, StaffUpdate, TaskInput, addDays, can, monthRange, payFor, toCsv, todayIST,
+  CheckInInput, MarkInput, ShiftInput, StaffInput, StaffUpdate, TaskInput, addDays, monthRange, payFor, toCsv, todayIST,
   type AttendanceDay, type PayType,
 } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, audit, first, newId, nowIso } from '../lib/db';
 import { ApiError, notFound, parse, parsePatch } from '../lib/errors';
-import { requireOrg, requirePerm } from '../middleware/auth';
+import { requireOrg, requirePerm, has } from '../middleware/auth';
 
 export const hr = new Hono<AppEnv>();
 hr.use('*', requireOrg);
@@ -38,7 +38,7 @@ const staffRow = (s: Record<string, unknown>, money: boolean) => ({
 // ── Staff ─────────────────────────────────────────────────────────────────
 hr.get('/staff', manage, async (c) => {
   const rows = await all<Record<string, unknown>>(c.env.DB, 'SELECT * FROM staff WHERE org_id = ? ORDER BY active DESC, name', c.get('orgId'));
-  return c.json({ staff: rows.map((s) => staffRow(s, can(c.get('role'), 'money.view') || c.get('role') === 'hr')) });
+  return c.json({ staff: rows.map((s) => staffRow(s, has(c, 'money.view') || has(c, 'hrms.manage'))) });
 });
 
 hr.post('/staff', manage, async (c) => {
@@ -142,23 +142,28 @@ hr.get('/payroll', manage, async (c) => {
   const org = await first<{ work_days: number }>(c.env.DB, 'SELECT work_days FROM orgs WHERE id = ?', c.get('orgId'));
   const staff = await all<{ id: string; name: string; title: string; pay_type: PayType; rate_paise: number }>(c.env.DB, 'SELECT id, name, title, pay_type, rate_paise FROM staff WHERE org_id = ? ORDER BY name', c.get('orgId'));
   const att = await all<{ staff_id: string; date: string; check_in_at: string; check_out_at: string | null; status: AttendanceDay['status'] }>(c.env.DB, 'SELECT staff_id, date, check_in_at, check_out_at, status FROM attendance WHERE org_id = ? AND date BETWEEN ? AND ?', c.get('orgId'), from, to);
+  const adv = await all<{ staff_id: string; total: number }>(c.env.DB, "SELECT staff_id, SUM(amount_paise) AS total FROM salary_advances WHERE org_id = ? AND deduct_month = ? AND status = 'approved' GROUP BY staff_id", c.get('orgId'), month);
   const rows = staff
     .map((s) => {
       const days = att.filter((a) => a.staff_id === s.id).map((a) => ({ date: a.date, checkInAt: a.check_in_at, checkOutAt: a.check_out_at ?? undefined, status: a.status }));
-      return { staffId: s.id, name: s.name, title: s.title, payType: s.pay_type, ratePaise: s.rate_paise, ...payFor({ payType: s.pay_type, ratePaise: s.rate_paise, days, workDays: org?.work_days ?? 26 }) };
+      const pay = payFor({ payType: s.pay_type, ratePaise: s.rate_paise, days, workDays: org?.work_days ?? 26 });
+      const advancePaise = adv.find((a) => a.staff_id === s.id)?.total ?? 0;
+      // Gross pay stays in `payPaise`; the advance comes off what is handed over this month.
+      return { staffId: s.id, name: s.name, title: s.title, payType: s.pay_type, ratePaise: s.rate_paise, ...pay, advancePaise, netPaise: Math.max(0, pay.payPaise - advancePaise) };
     })
     .filter((r) => r.present + r.halfDays + r.leave > 0 || r.payType === 'monthly');
   const totalPaise = rows.reduce((s, r) => s + r.payPaise, 0);
+  const netTotalPaise = rows.reduce((s, r) => s + r.netPaise, 0);
   if (c.req.query('format') === 'csv') {
-    const csv = toCsv([['Name', 'Role', 'Pay type', 'Rate (Rs)', 'Present', 'Half days', 'Leave', 'Paid days', 'Hours', 'Pay (Rs)'], ...rows.map((r) => [r.name, r.title, r.payType, r.ratePaise / 100, r.present, r.halfDays, r.leave, r.paidDays, r.hours, r.payPaise / 100])]);
+    const csv = toCsv([['Name', 'Role', 'Pay type', 'Rate (Rs)', 'Present', 'Half days', 'Leave', 'Paid days', 'Hours', 'Pay (Rs)', 'Advance (Rs)', 'To pay (Rs)'], ...rows.map((r) => [r.name, r.title, r.payType, r.ratePaise / 100, r.present, r.halfDays, r.leave, r.paidDays, r.hours, r.payPaise / 100, r.advancePaise / 100, r.netPaise / 100])]);
     return c.json({ month, csv });
   }
-  return c.json({ month, workDays: org?.work_days ?? 26, rows, totalPaise });
+  return c.json({ month, workDays: org?.work_days ?? 26, rows, totalPaise, netTotalPaise });
 });
 
 // ── Tasks ─────────────────────────────────────────────────────────────────
 hr.get('/tasks', requirePerm('self.service'), async (c) => {
-  const mine = c.req.query('mine') === '1' || !can(c.get('role'), 'hrms.manage');
+  const mine = c.req.query('mine') === '1' || !has(c, 'hrms.manage');
   const status = c.req.query('status') === 'done' ? 'done' : 'open';
   const args: unknown[] = [c.get('orgId'), status];
   let sql = `SELECT t.id, t.title, t.booking_id AS bookingId, b.title AS bookingTitle, t.staff_id AS staffId, st.name AS staffName, t.due_date AS dueDate, t.status, t.done_at AS doneAt
@@ -172,7 +177,7 @@ hr.get('/tasks', requirePerm('self.service'), async (c) => {
 });
 
 hr.post('/tasks', requirePerm('events.view'), async (c) => {
-  if (!can(c.get('role'), 'hrms.manage') && !can(c.get('role'), 'crm.manage')) throw new ApiError(403, 'forbidden', 'Your role cannot do this.');
+  if (!has(c, 'hrms.manage') && !has(c, 'crm.manage')) throw new ApiError(403, 'forbidden', 'Your role cannot do this.');
   const t = parse(TaskInput, await c.req.json());
   const id = newId('tk');
   await c.env.DB.prepare('INSERT INTO tasks (id, org_id, title, booking_id, staff_id, due_date, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, c.get('orgId'), t.title, t.bookingId ?? null, t.staffId ?? null, t.dueDate ?? null, c.get('caller').uid, nowIso()).run();
@@ -183,7 +188,7 @@ hr.post('/tasks', requirePerm('events.view'), async (c) => {
 hr.post('/tasks/:id/:action{done|open}', requirePerm('self.service'), async (c) => {
   const t = await first<{ id: string; uid: string | null }>(c.env.DB, 'SELECT t.id, st.uid FROM tasks t LEFT JOIN staff st ON st.id = t.staff_id WHERE t.id = ? AND t.org_id = ?', c.req.param('id'), c.get('orgId'));
   if (!t) throw notFound('Task');
-  if (!can(c.get('role'), 'hrms.manage') && !can(c.get('role'), 'crm.manage') && t.uid !== c.get('caller').uid) throw new ApiError(403, 'forbidden', 'This task is not yours.');
+  if (!has(c, 'hrms.manage') && !has(c, 'crm.manage') && t.uid !== c.get('caller').uid) throw new ApiError(403, 'forbidden', 'This task is not yours.');
   const done = c.req.param('action') === 'done';
   await c.env.DB.prepare('UPDATE tasks SET status = ?, done_at = ? WHERE id = ?').bind(done ? 'done' : 'open', done ? nowIso() : null, t.id).run();
   return c.json({ ok: true });
