@@ -51,6 +51,7 @@ export const StayInput = z
     checkIn: isoDate,
     checkOut: isoDate,
     ratePaise: paise.optional(),
-    gstPercent: z.number().min(0).max(28).default(12),
+    /** Leave out to use the property's room GST slab for the nightly rate. */
+    gstPercent: z.number().min(0).max(28).optional(),
   })
   .refine((s) => s.checkOut > s.checkIn, { message: 'Check-out must be after check-in', path: ['checkOut'] });
