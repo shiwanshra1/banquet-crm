@@ -74,6 +74,7 @@ export default function Onboarding() {
       setDone(true);
       await reload();
       router.replace('/');
+      setTimeout(() => router.push('/setup'), 300);
     }
   };
 
@@ -93,7 +94,7 @@ export default function Onboarding() {
         </AppText>
         <View className="flex-row gap-3">
           <IconTile icon="store-plus-outline" label="Set up my property" onPress={() => setStep(1)} testID="create" />
-          <IconTile icon="account-key-outline" label="Join with a team code" onPress={() => router.push('/join')} testID="join" />
+          <IconTile icon="account-key-outline" label="Join a property" onPress={() => router.push('/join')} testID="join" />
         </View>
         <Card green>
           <AppText variant="caption" tone="muted">
