@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
-import { RoomInput, StayInput, addDays, can, daysBetween, gstBreakup, todayIST } from '@atithi/shared';
+import { RoomInput, StayInput, addDays, daysBetween, gstBreakup, todayIST } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, audit, first, newId, nowIso } from '../lib/db';
 import { ApiError, notFound, parse } from '../lib/errors';
-import { requireOrg, requirePerm } from '../middleware/auth';
+import { requireOrg, requirePerm, has } from '../middleware/auth';
 
 export const rooms = new Hono<AppEnv>();
 rooms.use('*', requireOrg, requirePerm('rooms.manage'));
@@ -135,7 +135,7 @@ customers.get('/:phone', async (c) => {
     all(db, `${STAY_SELECT} WHERE s.org_id = ? AND s.guest_phone = ? ORDER BY s.check_in DESC LIMIT 50`, orgId, phone),
   ]);
   const name = (leads[0] as { name?: string } | undefined)?.name ?? (stays[0] as { guest_name?: string } | undefined)?.guest_name;
-  const money = can(c.get('role'), 'money.view');
+  const money = has(c, 'money.view');
   return c.json({
     phone, name, leads, bookings,
     cafe: { visits: orders.length, lastVisit: orders[0]?.closed_at, ...(money ? { spentPaise: orders.reduce((s, o) => s + o.total, 0) } : {}) },
