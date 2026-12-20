@@ -149,7 +149,7 @@ describe('hotel rooms', () => {
     const out = await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/out`);
     expect(out.json.stay.checkOut).toBe(D(1));
     expect((await call(OWNER, 'POST', '/v1/rooms/stays', { roomId: r101, guestName: 'Walk-in', checkIn: D(1), checkOut: D(3) })).status).toBe(201);
-    expect((await call(CHEF, 'GET', '/v1/rooms')).status).toBe(403);
+    expect((await call(CHEF, 'GET', '/v1/rooms/stays')).status).toBe(403);
   });
 
   it('shows one customer across cafe and rooms', async () => {
