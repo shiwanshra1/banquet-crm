@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
-import { MenuItemInput, OpenOrderInput, OrderLinesInput, PayOrderInput, TableInput, can, gstBreakup, todayIST, upiLink } from '@atithi/shared';
+import { MenuItemInput, OpenOrderInput, OrderLinesInput, PayOrderInput, TableInput, gstBreakup, todayIST, upiLink } from '@atithi/shared';
 import type { z } from 'zod';
 import type { AppEnv } from '../env';
 import { all, audit, first, newId, nowIso } from '../lib/db';
 import { ApiError, notFound, parse } from '../lib/errors';
-import { requireOrg, requirePerm } from '../middleware/auth';
+import { requireOrg, requirePerm, has } from '../middleware/auth';
 
 export const cafe = new Hono<AppEnv>();
 cafe.use('*', requireOrg, requirePerm('pos.use'));
@@ -51,7 +51,7 @@ cafe.get('/menu', async (c) => {
     'SELECT l.menu_item_id, l.item_id, l.qty, i.name, i.unit, i.cost_paise FROM menu_item_lines l JOIN menu_items m ON m.id = l.menu_item_id JOIN items i ON i.id = l.item_id WHERE m.org_id = ?',
     c.get('orgId'),
   );
-  const showCost = can(c.get('role'), 'money.view') || can(c.get('role'), 'inventory.manage');
+  const showCost = has(c, 'money.view') || has(c, 'inventory.manage');
   return c.json({
     menu: items.map((m) => {
       const ls = lines.filter((l) => l.menu_item_id === m.id);
@@ -147,7 +147,7 @@ cafe.get('/orders', async (c) => {
   const end = new Date(Date.parse(`${date}T00:00:00+05:30`) + 86_400_000).toISOString();
   const rows = await all<{ id: string }>(c.env.DB, `SELECT id FROM orders WHERE org_id = ? AND status = ? AND ${status === 'open' ? '1 = 1' : 'closed_at >= ? AND closed_at < ?'} ORDER BY opened_at DESC LIMIT 200`, ...(status === 'open' ? [c.get('orgId'), status] : [c.get('orgId'), status, start, end]));
   const orders = await Promise.all(rows.map((r) => loadOrder(c.env.DB, c.get('orgId'), r.id)));
-  const money = can(c.get('role'), 'money.view');
+  const money = has(c, 'money.view');
   const byMethod: Record<string, number> = {};
   for (const o of orders) if (o.status === 'paid' && o.payMethod) byMethod[o.payMethod] = (byMethod[o.payMethod] ?? 0) + o.totalPaise;
   return c.json({ date, orders, ...(money ? { salesPaise: orders.filter((o) => o.status === 'paid').reduce((s, o) => s + o.totalPaise, 0), byMethod } : {}) });
