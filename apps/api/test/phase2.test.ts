@@ -148,7 +148,7 @@ describe('hotel rooms', () => {
     expect(grid.json.occupancy.map((o: { taken: number }) => o.taken)).toEqual([1, 1, 1, 1]);
     // Check in, leave a day early: the last night frees up.
     expect((await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/out`)).status).toBe(409);
-    expect((await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/in`)).status).toBe(200);
+    expect((await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/in`, { ok: ['id_missing'] })).status).toBe(200);
     // Money is still due: the desk is told first, and may go on.
     const warn = await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/out`);
     expect(warn.json.error).toMatchObject({ code: 'balance_due', details: { canContinue: true } });
