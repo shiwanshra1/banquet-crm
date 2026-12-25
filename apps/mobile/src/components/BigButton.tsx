@@ -1,36 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { color } from '@/theme';
+import { buttonHeight, color, tapTarget, useTheme } from '@/theme';
 import { haptic } from '@/lib/haptics';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
 import { PressScale } from './motion/PressScale';
 import { SuccessCheck } from './motion/SuccessCheck';
 import { useShake } from './motion/useShake';
-import { tap } from './tap';
 
 type Variant = 'primary' | 'secondary' | 'soft' | 'danger' | 'success';
 const BOX: Record<Variant, string> = {
-  primary: 'bg-primary',
-  secondary: 'border-2 border-primary bg-surface',
+  primary: 'bg-primary-fill',
+  secondary: 'border-2 border-border bg-surface',
   soft: 'bg-primary-soft',
-  danger: 'bg-danger',
-  success: 'bg-success',
-};
-const FG: Record<Variant, { tone: 'inverse' | 'primary'; icon: string }> = {
-  primary: { tone: 'inverse', icon: color.onPrimary },
-  secondary: { tone: 'primary', icon: color.primary },
-  soft: { tone: 'primary', icon: color.primary },
-  danger: { tone: 'inverse', icon: color.onDanger },
-  success: { tone: 'inverse', icon: color.onPrimary },
+  danger: 'bg-danger-fill',
+  success: 'bg-success-fill',
 };
 
-/** Icon + word, ≥ 56 dp; sinks when pressed; spinner while loading, then the success tick. Disabled + reason = shake + explanation. */
+/** Icon + word, 48 tall (56 to the touch); sinks when pressed; spinner while loading, then the success tick. Disabled is grey; with a reason it shakes and says why. */
 export function BigButton({ label, icon, onPress, variant = 'primary', disabled, disabledReason, loading, done, doneLabel, compact, testID }: {
   label: string; icon?: IconName; onPress?: () => void; variant?: Variant; disabled?: boolean; disabledReason?: string; loading?: boolean; done?: boolean; doneLabel?: string; compact?: boolean; testID?: string;
 }) {
-  const fg = FG[variant];
+  useTheme();
+  const off = !!disabled;
+  const filled = variant === 'primary' || variant === 'danger' || variant === 'success';
+  const fg = off ? { tone: 'muted' as const, icon: color.inkMuted } : filled ? { tone: 'inverse' as const, icon: color.onPrimary } : { tone: 'primary' as const, icon: color.primary };
   const { style: shakeStyle, shake } = useShake();
   const [reason, setReason] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -59,11 +54,12 @@ export function BigButton({ label, icon, onPress, variant = 'primary', disabled,
           accessibilityRole="button"
           accessibilityLabel={done && doneLabel ? doneLabel : label}
           accessibilityState={{ disabled: !!disabled, busy: !!loading }}
-          style={[compact ? { minHeight: 44 } : tap, disabled ? { opacity: 0.45 } : null]}
-          className={`flex-row items-center justify-center gap-2 rounded-button ${compact ? 'px-4' : 'px-6'} ${BOX[variant]}`}
+          hitSlop={(tapTarget - buttonHeight) / 2}
+          style={{ minHeight: buttonHeight }}
+          className={`flex-row items-center justify-center gap-2 rounded-button ${compact ? 'px-4' : 'px-6'} ${off ? 'bg-surface-muted' : BOX[variant]}`}
         >
           {loading ? <ActivityIndicator color={fg.icon} /> : done ? <SuccessCheck size={24} tint={fg.icon} /> : icon ? <Icon name={icon} size={compact ? 20 : 24} color={fg.icon} /> : null}
-          <AppText variant={compact ? 'label' : 'bodyLg'} weight="bold" tone={fg.tone}>
+          <AppText variant={compact ? 'label' : 'bodyLg'} weight="bold" tone={fg.tone} className="shrink text-center">
             {done && doneLabel ? doneLabel : label}
           </AppText>
         </PressScale>
