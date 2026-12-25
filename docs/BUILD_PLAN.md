@@ -37,5 +37,10 @@
 - [x] P3.9 Excel in (paste rows: rooms, staff, items, menu, vendors) and out (CSV links)
 - [x] P3.10 Claude / ChatGPT connector (MCP, OAuth): owner only, read-only, guest details hidden by default, on/off, keys, query log
 - [ ] P3.11 Founder: field test with a real hotel
+- [x] P3.12 Blue-and-white design, dark mode, whole app in everyday Hindi; about 60 edge cases fixed ("warn, never block")
+- [x] P3.13 Each person's story: staff QR cards and scanning, split shifts, late and extra hours, salary slips, CSV files,
+      returning guests, walk-in check-in, guest story, split bills, extra plates, supplier dues, printed bills
+      (list in `docs/EDGE_CASES.md`)
+- Not built: PF/ESI, one booking for several rooms, OTA channel manager
 - Not doing (free tier): photos/uploads, in-app chatbot, GPS tracking
 
