@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { monthDays, todayIST, weekdayMon0, type IsoDate } from '@atithi/shared';
-import { color } from '@/theme';
+import { color, useTheme } from '@/theme';
 import { monthLabel } from '@/lib/format';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
@@ -16,6 +16,7 @@ export function MonthGrid({ year, month, selected, onSelect, onMonth, marks, min
   year: number; month: number; selected?: IsoDate; onSelect: (d: IsoDate) => void; onMonth: (y: number, m: number) => void;
   marks?: Record<IsoDate, [string | undefined, string | undefined]>; minDate?: IsoDate;
 }) {
+  useTheme();
   const days = monthDays(year, month);
   const lead = weekdayMon0(days[0]!);
   const today = todayIST();
@@ -62,14 +63,14 @@ export function MonthGrid({ year, month, selected, onSelect, onMonth, marks, min
                 accessibilityRole="button"
                 accessibilityLabel={d}
                 accessibilityState={{ selected: on, disabled: past }}
-                className={`flex-1 items-center justify-center rounded-tile ${on ? 'bg-primary' : d === today ? 'border border-primary' : ''}`}
+                className={`flex-1 items-center justify-center rounded-tile ${on ? 'bg-primary-fill' : d === today ? 'border border-primary' : ''}`}
                 style={{ height: 50, opacity: past ? 0.35 : 1 }}
               >
                 <AppText variant="label" weight={on || d === today ? 'bold' : 'regular'} tone={on ? 'inverse' : 'ink'}>
                   {Number(d.slice(8))}
                 </AppText>
                 {mk ? (
-                  <View className="mt-1 flex-row gap-0.5">
+                  <View className="mt-1 flex-row gap-1">
                     <View className="h-1.5 w-3 rounded-chip" style={{ backgroundColor: mk[0] ?? 'transparent' }} />
                     <View className="h-1.5 w-3 rounded-chip" style={{ backgroundColor: mk[1] ?? 'transparent' }} />
                   </View>
