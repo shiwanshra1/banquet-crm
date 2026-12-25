@@ -81,8 +81,16 @@ export async function actingStaff(c: Context<AppEnv>): Promise<string | undefine
   if (!h) return undefined;
   const [staffId, pin] = h.split(':');
   if (!staffId || !pin || !/^\d{4}$/.test(pin)) throw new ApiError(403, 'bad_pin', 'Wrong PIN.');
-  const s = await first<{ pin_hash: string | null }>(c.env.DB, 'SELECT pin_hash FROM staff WHERE id = ? AND org_id = ? AND active = 1', staffId, c.get('orgId'));
-  if (!s?.pin_hash || s.pin_hash !== (await pinHash(c.get('orgId'), staffId, pin))) throw new ApiError(403, 'bad_pin', 'Wrong PIN.');
+  const s = await first<{ pin_hash: string | null; pin_fails: number; pin_locked_until: string | null }>(c.env.DB, 'SELECT pin_hash, pin_fails, pin_locked_until FROM staff WHERE id = ? AND org_id = ? AND active = 1', staffId, c.get('orgId'));
+  if (!s?.pin_hash) throw new ApiError(403, 'bad_pin', 'Wrong PIN.');
+  if (s.pin_locked_until && s.pin_locked_until > nowIso()) throw new ApiError(429, 'pin_locked', 'Too many wrong PINs. Wait 10 minutes, or ask HR to set a new PIN.');
+  if (s.pin_hash !== (await pinHash(c.get('orgId'), staffId, pin))) {
+    // A 4-digit PIN has only 10,000 values, so guessing has to be slow.
+    await run(c.env.DB, 'UPDATE staff SET pin_locked_until = CASE WHEN pin_fails >= 4 THEN ? ELSE NULL END, pin_fails = CASE WHEN pin_fails >= 4 THEN 0 ELSE pin_fails + 1 END WHERE id = ?', new Date(Date.now() + 10 * 60_000).toISOString(), staffId);
+    const left = 4 - s.pin_fails;
+    throw new ApiError(403, 'bad_pin', left > 0 ? `Wrong PIN. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Wrong PIN. It is locked for 10 minutes.');
+  }
+  if (s.pin_fails || s.pin_locked_until) await run(c.env.DB, 'UPDATE staff SET pin_fails = 0, pin_locked_until = NULL WHERE id = ?', staffId);
   return staffId;
 }
 
