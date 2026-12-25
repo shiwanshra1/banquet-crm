@@ -1,86 +1,150 @@
 /**
- * Pastel palette (from farms UX_REVAMP_1_1 §3.2): mint-white canvas, white cards with a pale border,
- * blue for actions and links, green for growth and "good", navy text. Swatches under 4.5:1 for small
- * text get a darker `*Text` twin; the bright swatch stays for icons, fills and charts.
+ * Blue and white palette (docs/UI_PREFERENCES.md): 65% white and light blue, 20% navy and royal blue,
+ * 10% blue surfaces and borders, 5% green, amber and red for status only. Two schemes, same roles.
  */
-export const pastel = {
-  bg: '#F3FAF6',
-  bgAlt: '#F4F8FD',
-  card: '#FFFFFF',
-  border: '#D6E4F5',
-  borderGreen: '#CFE8DA',
-  blue: '#1E88E5',
-  blueText: '#1565C0',
-  bluePressed: '#0F4C92',
-  blueSoft: '#E8F1FC',
-  leaf: '#2E9E62',
-  leafText: '#1A6B43',
-  leafSoft: '#D5F0E0',
-  sun: '#FFF3C4',
-  sunGlow: '#FFE08A',
-  peach: '#FFE4CC',
-  amber: '#C2410C',
-  lavender: '#E6E3F5',
-  rain: '#DCEBFA',
-  night: '#2B3A67',
-  ink: '#0F172A',
-  inkMuted: '#56657A',
-  inkSubtle: '#94A3B8',
+export type Scheme = 'light' | 'dark';
+
+const light = {
+  background: '#F2F7FC',
+  backgroundAlt: '#E8F1FA',
+  surface: '#FFFFFF',
+  surfaceMuted: '#E8F1FA',
+  border: '#C9D9EA',
+  borderStrong: '#C9D9EA',
+
+  /** App header: Deep Navy with white words. */
+  header: '#06366D',
+  onHeader: '#FFFFFF',
+  onHeaderMuted: '#C9D9EA',
+
+  ink: '#101828',
+  inkMuted: '#526174',
+  /** Placeholders and disabled labels only: too faint for real reading. */
+  inkSubtle: '#8996A7',
+  inkInverse: '#FFFFFF',
+
+  /** Blue words and icons. Filled buttons use `primaryFill` (white words must stay readable on it). */
+  primary: '#0755A6',
+  primaryFill: '#0755A6',
+  primaryPressed: '#06366D',
+  primarySoft: '#DCEBFA',
+  onPrimary: '#FFFFFF',
+  /** Selected tab icon, highlights, focus ring. Never under small white text. */
+  action: '#1479D4',
+
+  success: '#157347',
+  successFill: '#198754',
+  successSoft: '#DDF3E6',
+
+  warning: '#8A5300',
+  warningFill: '#E69A24',
+  warningSoft: '#FDEFD9',
+
   danger: '#B42F2F',
-  dangerFill: '#D64545',
-  dangerSoft: '#FDE2E2',
-  white: '#FFFFFF',
-} as const;
+  /** Under white words. */
+  dangerFill: '#B42F2F',
+  /** Dots, icons and chart marks. */
+  dangerMark: '#D94848',
+  dangerSoft: '#FBE3E3',
+  onDanger: '#FFFFFF',
 
-/** Semantic roles. Components use these, never raw swatches. */
-export const color = {
-  background: pastel.bg,
-  backgroundAlt: pastel.bgAlt,
-  surface: pastel.card,
-  surfaceMuted: pastel.blueSoft,
-  border: pastel.border,
-  borderStrong: '#B7CBE6',
-  borderGreen: pastel.borderGreen,
+  /** Toasts and other raised dark surfaces. */
+  toast: '#06366D',
+  shade: '#06366D',
 
-  ink: pastel.ink,
-  inkMuted: pastel.inkMuted,
-  inkSubtle: pastel.inkSubtle,
-  inkInverse: pastel.white,
+  chart1: '#0755A6',
+  chart2: '#5BA3E6',
+  chart3: '#06366D',
+  chart4: '#A3C8EC',
+  chart5: '#198754',
+  chart6: '#8996A7',
+};
+export type ColorRole = keyof typeof light;
+export type Palette = Record<ColorRole, string>;
 
-  primary: pastel.blueText,
-  primaryFill: pastel.blue,
-  primaryPressed: pastel.bluePressed,
-  primarySoft: pastel.blueSoft,
-  onPrimary: pastel.white,
+const dark: Palette = {
+  background: '#081426',
+  backgroundAlt: '#162B48',
+  surface: '#0F2038',
+  surfaceMuted: '#162B48',
+  border: '#26405F',
+  borderStrong: '#3A5879',
 
-  success: pastel.leafText,
-  successFill: pastel.leaf,
-  successSoft: pastel.leafSoft,
+  header: '#051B36',
+  onHeader: '#EEF4FB',
+  onHeaderMuted: '#A9BACF',
 
-  todo: pastel.peach,
-  soon: pastel.sun,
-  onTodo: pastel.ink,
+  ink: '#EEF4FB',
+  inkMuted: '#A9BACF',
+  inkSubtle: '#7F93AB',
+  inkInverse: '#FFFFFF',
 
-  warning: pastel.amber,
-  warningSoft: pastel.peach,
+  primary: '#8CC1F5',
+  primaryFill: '#1467BE',
+  primaryPressed: '#0755A6',
+  primarySoft: '#1B3558',
+  onPrimary: '#FFFFFF',
+  action: '#8CC1F5',
 
-  danger: pastel.danger,
-  dangerFill: pastel.dangerFill,
-  dangerSoft: pastel.dangerSoft,
-  onDanger: pastel.white,
+  success: '#7ED3A0',
+  successFill: '#198754',
+  successSoft: '#12372C',
 
-  lavender: pastel.lavender,
-  rain: pastel.rain,
-  night: pastel.night,
-} as const;
+  warning: '#F5C06A',
+  warningFill: '#F5C06A',
+  warningSoft: '#3A2D16',
+
+  danger: '#FF9D94',
+  dangerFill: '#B42F2F',
+  dangerMark: '#FF9D94',
+  dangerSoft: '#43222A',
+  onDanger: '#FFFFFF',
+
+  toast: '#1B3558',
+  shade: '#000000',
+
+  chart1: '#8CC1F5',
+  chart2: '#3D86D1',
+  chart3: '#DCEBFA',
+  chart4: '#5C7FA6',
+  chart5: '#7ED3A0',
+  chart6: '#A9BACF',
+};
+
+export const palettes: Record<Scheme, Palette> = { light, dark };
+
+let current: Scheme = 'light';
+/** The app's ThemeProvider calls this before it renders; `color.x` then reads the right scheme. */
+export const setScheme = (s: Scheme) => {
+  current = s;
+};
+export const getScheme = () => current;
+
+/**
+ * Live colours for JS (icons, charts, animations). Always read inside a component that calls `useTheme()`,
+ * never at module level, or the value freezes in one scheme. Classes (`bg-surface`) switch on their own.
+ */
+export const color = Object.defineProperties(
+  {},
+  Object.fromEntries((Object.keys(light) as ColorRole[]).map((k) => [k, { enumerable: true, get: () => palettes[current][k] }])),
+) as Readonly<Palette>;
 
 /** Slot / booking status colours (always shown with a word, never colour alone). */
-export const statusColor = {
-  free: { bg: pastel.leafSoft, fg: pastel.leafText },
-  hold: { bg: pastel.sun, fg: pastel.amber },
-  confirmed: { bg: pastel.blueSoft, fg: pastel.blueText },
-  completed: { bg: pastel.lavender, fg: pastel.night },
-  cancelled: { bg: pastel.dangerSoft, fg: pastel.danger },
-} as const;
+export type BookingState = 'free' | 'hold' | 'confirmed' | 'completed' | 'cancelled';
+export const statusColor = (s: string): { bg: string; fg: string } => {
+  switch (s as BookingState) {
+    case 'hold': return { bg: color.warningSoft, fg: color.warning };
+    case 'confirmed': return { bg: color.primarySoft, fg: color.primary };
+    case 'completed': return { bg: color.successSoft, fg: color.success };
+    case 'cancelled': return { bg: color.dangerSoft, fg: color.danger };
+    default: return { bg: color.surfaceMuted, fg: color.inkMuted };
+  }
+};
 
-export const chartSeries = [pastel.blue, pastel.leaf, pastel.amber, '#7C6FD6', '#0EA5A4', pastel.dangerFill] as const;
+export const chartSeries = () => [color.chart1, color.chart2, color.chart3, color.chart4, color.chart5, color.chart6];
+
+const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`).replace(/(\d)/, '-$1');
+export const cssVar = (k: ColorRole) => `--c-${kebab(k)}`;
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+/** `{ '--c-surface': '255 255 255', … }` for NativeWind `vars()`. */
+export const cssVars = (s: Scheme): Record<string, string> => Object.fromEntries((Object.keys(light) as ColorRole[]).map((k) => [cssVar(k), rgb(palettes[s][k])]));
