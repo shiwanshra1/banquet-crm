@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ROLE_LABEL, ROLES, type Role } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, ErrorBanner, Icon, ListRow, Loading, Screen, Segmented, Sheet, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, ErrorBanner, Icon, ListRow, Pending, Screen, Segmented, Sheet, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { formatINR } from '@/lib/format';
@@ -13,6 +13,7 @@ import type { IconName } from '@/components';
 
 /** One inbox for everything that needs the owner's yes: discounts, petty cash, leave, advances, POs, people joining. */
 export default function Approvals() {
+  useTheme();
   const [tab, setTab] = useState<'pending' | 'approved' | 'rejected'>('pending');
   const { data, error, refresh, refreshing } = useApi<{ approvals: Approval[]; pendingJoins: number }>(`/v1/team/approvals?status=${tab}`);
   const { data: joins } = useApi<{ requests: JoinReq[] }>(tab === 'pending' ? '/v1/org/join-requests' : null);
@@ -42,15 +43,15 @@ export default function Approvals() {
   return (
     <Screen title="Approvals" subtitle="Everything waiting for your yes" onRefresh={refresh} refreshing={refreshing}>
       <Segmented options={[{ value: 'pending', label: `Waiting${data && tab === 'pending' ? ` (${data.approvals.length + pendingJoins.length})` : ''}` }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }]} value={tab} onChange={setTab} />
-      <ErrorBanner error={error} onRetry={refresh} />
+      <ErrorBanner error={data ? error : null} onRetry={refresh} />
       {tab === 'pending' && pendingJoins.length ? (
         <Card tag="People" title="Want to join your team">
           {pendingJoins.map((j) => (
-            <ListRow key={j.id} icon="account-plus-outline" iconBg={pastel.lavender} iconColor={pastel.night} title={j.name ?? j.email ?? 'Someone'} subtitle={`${j.email ?? ''} · asks for ${ROLE_LABEL[j.role]}${j.department ? ` · ${DEPT_LABEL[j.department] ?? j.department}` : ''} · ${ago(j.createdAt)}`} onPress={() => setJoin({ ...j, pick: j.role, outlets: null })} />
+            <ListRow key={j.id} icon="account-plus-outline" iconBg={color.surfaceMuted} iconColor={color.primary} title={j.name ?? j.email ?? 'Someone'} subtitle={`${j.email ?? ''} · asks for ${ROLE_LABEL[j.role]}${j.department ? ` · ${DEPT_LABEL[j.department] ?? j.department}` : ''} · ${ago(j.createdAt)}`} onPress={() => setJoin({ ...j, pick: j.role, outlets: null })} />
           ))}
         </Card>
       ) : null}
-      {!data ? <Loading /> : !data.approvals.length && !(tab === 'pending' && pendingJoins.length) ? (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : !data.approvals.length && !(tab === 'pending' && pendingJoins.length) ? (
         <EmptyState icon="check-all" title={tab === 'pending' ? 'All clear' : 'Nothing here yet'} body={tab === 'pending' ? 'Discounts above the limit, petty cash, leave, advances and purchase orders show here.' : undefined} />
       ) : data.approvals.length ? (
         <Card>
@@ -58,8 +59,8 @@ export default function Approvals() {
             <ListRow
               key={a.id}
               icon={(APPROVAL_ICON[a.kind] ?? 'check-decagram-outline') as IconName}
-              iconBg={tab === 'pending' ? pastel.sun : tab === 'approved' ? pastel.leafSoft : pastel.dangerSoft}
-              iconColor={tab === 'pending' ? pastel.amber : tab === 'approved' ? pastel.leafText : pastel.danger}
+              iconBg={tab === 'pending' ? color.warningSoft : tab === 'approved' ? color.successSoft : color.dangerSoft}
+              iconColor={tab === 'pending' ? color.warning : tab === 'approved' ? color.success : color.danger}
               title={a.title}
               subtitle={`${APPROVAL_LABEL[a.kind] ?? a.kind} · ${a.requestedBy ?? 'Someone'} · ${ago(a.requestedAt)}`}
               right={a.amountPaise ? <AppText weight="bold" tabular>{formatINR(a.amountPaise)}</AppText> : undefined}
@@ -78,7 +79,7 @@ export default function Approvals() {
             </View>
             <AppText tone="muted">Asked by {open.requestedBy ?? 'someone'} · {ago(open.requestedAt)}</AppText>
             <TextField label="Note (optional)" value={note} onChangeText={setNote} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><BigButton variant="danger" icon="close" label="Reject" onPress={() => void decide(open, false)} loading={busy} /></View>
               <View className="flex-1"><BigButton variant="success" icon="check" label="Approve" onPress={() => void decide(open, true)} loading={busy} /></View>
             </View>
@@ -103,11 +104,11 @@ export default function Approvals() {
                 </View>
               </View>
             ) : null}
-            <View className="flex-row items-center gap-2 rounded-tile bg-primary-soft px-3 py-2">
-              <Icon name="shield-check-outline" size={20} color={pastel.blueText} />
+            <View className="flex-row items-center gap-2 rounded-tile bg-primary-soft px-4 py-2">
+              <Icon name="shield-check-outline" size={20} color={color.primary} />
               <AppText variant="caption" className="flex-1">You can change their role or remove them any time in Team. Removal works instantly.</AppText>
             </View>
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><BigButton variant="danger" icon="close" label="Decline" onPress={() => void decideJoin(false)} loading={busy} /></View>
               <View className="flex-1"><BigButton variant="success" icon="check" label="Let them in" onPress={() => void decideJoin(true)} loading={busy} /></View>
             </View>
