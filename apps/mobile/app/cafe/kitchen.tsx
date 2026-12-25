@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import { AppText, BigButton, Card, EmptyState, Loading, Screen, useToast } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, BigButton, Card, EmptyState, Pending, Screen, useToast } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
 import { invalidate, useApi } from '@/lib/store';
@@ -10,7 +10,8 @@ interface Line { id: string; orderId: string; tableName?: string; name: string; 
 
 /** Kitchen display: orders sent from tables, oldest first. Refreshes every 20 seconds; tap Served when it leaves the pass. */
 export default function Kitchen() {
-  const { data, refresh, refreshing } = useApi<{ lines: Line[] }>('/v1/cafe/kitchen');
+  useTheme();
+  const { data, refresh, refreshing, error } = useApi<{ lines: Line[] }>('/v1/cafe/kitchen');
   const toast = useToast();
   useEffect(() => {
     const t = setInterval(() => void refresh(), 20_000);
@@ -29,13 +30,13 @@ export default function Kitchen() {
   for (const l of data?.lines ?? []) groups.set(l.orderId, [...(groups.get(l.orderId) ?? []), l]);
   return (
     <Screen title="Kitchen" subtitle={data ? `${data.lines.length} dishes waiting` : undefined} onRefresh={refresh} refreshing={refreshing}>
-      {!data ? <Loading /> : groups.size ? (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : groups.size ? (
         [...groups.values()].map((ls) => {
           const age = Math.round((Date.now() - Date.parse(ls[0]!.createdAt)) / 60_000);
           return (
-            <Card key={ls[0]!.orderId} title={ls[0]!.tableName ?? 'Takeaway'} tag={`${age} min ago`} style={age >= 15 ? { backgroundColor: pastel.peach } : undefined}>
+            <Card key={ls[0]!.orderId} title={ls[0]!.tableName ?? 'Takeaway'} tag={`${age} min ago`} style={age >= 15 ? { backgroundColor: color.warningSoft } : undefined}>
               {ls.map((l) => (
-                <View key={l.id} className="flex-row items-center gap-3 border-b border-border py-2">
+                <View key={l.id} className="flex-row items-center gap-2 border-b border-border py-2">
                   <AppText variant="title" weight="bold" style={{ width: 44 }}>{l.qty}×</AppText>
                   <View className="flex-1">
                     <AppText weight="bold">{l.name}</AppText>
