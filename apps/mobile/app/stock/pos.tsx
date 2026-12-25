@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
-import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, KeyValue, Loading, Screen, Segmented, Sheet, TextField } from '@/components';
+import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, KeyValue, Pending, Screen, Segmented, Sheet, TextField } from '@/components';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -15,7 +15,7 @@ export default function Pos() {
   const { can } = useSession();
   const manage = can('inventory.manage');
   const { data } = useApi<{ pos: PoOut[] }>('/v1/inventory/pos');
-  const { data: vd } = useApi<{ vendors: Vendor[] }>('/v1/inventory/vendors');
+  const { data: vd, error, refresh } = useApi<{ vendors: Vendor[] }>('/v1/inventory/vendors');
   const { data: it } = useApi<{ items: StockRow[] }>('/v1/inventory/items?days=7');
   const { run, busy } = useSubmit();
   const [tab, setTab] = useState<'orders' | 'vendors'>('orders');
@@ -52,7 +52,7 @@ export default function Pos() {
       after();
     }
   };
-  if (!data || !vd) return <Screen title="Purchase orders"><Loading /></Screen>;
+  if (!data || !vd) return <Screen title="Purchase orders"><Pending error={error} onRetry={refresh} shape={['list']} /></Screen>;
   return (
     <Screen
       title="Purchase orders"
