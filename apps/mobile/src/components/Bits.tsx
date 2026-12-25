@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, View } from 'react-native';
-import { color, elevation } from '@/theme';
+import { View } from 'react-native';
+import { color, elevation, useTheme } from '@/theme';
 import type { ApiFail } from '@/lib/api';
 import { AppText } from './AppText';
 import { BigButton } from './BigButton';
@@ -19,7 +19,7 @@ export function SectionHeader({ n, title, action, onAction }: { n?: number; titl
           {String(n).padStart(2, '0')}
         </AppText>
       ) : null}
-      <AppText variant="title" weight="bold" className="flex-1">
+      <AppText variant="bodyLg" weight="bold" className="flex-1">
         {title}
       </AppText>
       {action ? (
@@ -35,7 +35,8 @@ export function SectionHeader({ n, title, action, onAction }: { n?: number; titl
 
 /** Label, big rolling number, small delta line with an arrow + words (never colour alone). */
 export function StatTile({ label, value, sub, icon, tone = 'blue', onPress }: { label: string; value: string; sub?: string; icon: IconName; tone?: 'blue' | 'green' | 'peach' | 'danger'; onPress?: () => void }) {
-  const tint = { blue: [color.primarySoft, color.primary], green: [color.successSoft, color.success], peach: [color.todo, color.warning], danger: [color.dangerSoft, color.danger] }[tone];
+  useTheme();
+  const tint = { blue: [color.primarySoft, color.primary], green: [color.successSoft, color.success], peach: [color.warningSoft, color.warning], danger: [color.dangerSoft, color.danger] }[tone];
   return (
     <PressScale onPress={onPress} disabled={!onPress} tick accessibilityRole={onPress ? 'button' : undefined} className="flex-1 gap-2 rounded-card border border-border bg-surface p-4" style={elevation.card}>
       <View className="h-10 w-10 items-center justify-center rounded-tile" style={{ backgroundColor: tint[0] }}>
@@ -56,6 +57,7 @@ export function StatTile({ label, value, sub, icon, tone = 'blue', onPress }: { 
 
 /** 56 dp pale tile + line icon + word, for grids. */
 export function IconTile({ icon, label, onPress, badge, testID }: { icon: IconName; label: string; onPress?: () => void; badge?: string; testID?: string }) {
+  useTheme();
   return (
     <PressScale testID={testID} onPress={onPress} tick accessibilityRole="button" accessibilityLabel={label} className="flex-1 items-center gap-2 rounded-card border border-border bg-surface px-2 py-4" style={elevation.card}>
       <View className="h-14 w-14 items-center justify-center rounded-tile bg-primary-soft">
@@ -65,7 +67,7 @@ export function IconTile({ icon, label, onPress, badge, testID }: { icon: IconNa
         {label}
       </AppText>
       {badge ? (
-        <View className="absolute right-2 top-2 rounded-chip bg-danger px-1.5">
+        <View className="absolute right-2 top-2 rounded-chip bg-danger-fill px-2">
           <AppText variant="tag" weight="bold" tone="inverse">
             {badge}
           </AppText>
@@ -77,8 +79,9 @@ export function IconTile({ icon, label, onPress, badge, testID }: { icon: IconNa
 
 /** Row in a list card: icon tile, title + subtitle, right side, chevron when tappable. */
 export function ListRow({ icon, iconBg, iconColor, title, subtitle, right, onPress, testID }: { icon?: IconName; iconBg?: string; iconColor?: string; title: string; subtitle?: string; right?: ReactNode; onPress?: () => void; testID?: string }) {
+  useTheme();
   return (
-    <PressScale testID={testID} onPress={onPress} disabled={!onPress} scale={0.98} accessibilityRole={onPress ? 'button' : undefined} className="flex-row items-center gap-3 py-2" style={{ minHeight: 56 }}>
+    <PressScale testID={testID} onPress={onPress} disabled={!onPress} scale={0.98} accessibilityRole={onPress ? 'button' : undefined} className="flex-row items-center gap-2 py-2" style={{ minHeight: 56 }}>
       {icon ? (
         <View className="h-11 w-11 items-center justify-center rounded-tile" style={{ backgroundColor: iconBg ?? color.primarySoft }}>
           <Icon name={icon} size={22} color={iconColor ?? color.primary} />
@@ -104,7 +107,7 @@ export const Divider = () => <View className="h-px bg-border" />;
 
 export function SwitchRow({ title, subtitle, value, onChange, disabled }: { title: string; subtitle?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <PressScale onPress={() => !disabled && onChange(!value)} scale={0.98} tick accessibilityRole="switch" accessibilityState={{ checked: value, disabled }} accessibilityLabel={title} className="flex-row items-center gap-3 py-2" style={tap}>
+    <PressScale onPress={() => !disabled && onChange(!value)} scale={0.98} tick accessibilityRole="switch" accessibilityState={{ checked: value, disabled }} accessibilityLabel={title} className="flex-row items-center gap-2 py-2" style={tap}>
       <View className="flex-1">
         <AppText weight="medium">{title}</AppText>
         {subtitle ? (
@@ -119,8 +122,9 @@ export function SwitchRow({ title, subtitle, value, onChange, disabled }: { titl
 }
 
 export function EmptyState({ icon, title, body, action, onAction }: { icon: IconName; title: string; body?: string; action?: string; onAction?: () => void }) {
+  useTheme();
   return (
-    <View className="items-center gap-3 rounded-card border border-dashed border-border bg-surface px-6 py-10">
+    <View className="items-center gap-2 rounded-card border border-dashed border-border bg-surface px-6 py-6">
       <View className="h-20 w-20 items-center justify-center rounded-chip bg-primary-soft">
         <Icon name={icon} size={40} color={color.primaryFill} />
       </View>
@@ -137,20 +141,13 @@ export function EmptyState({ icon, title, body, action, onAction }: { icon: Icon
   );
 }
 
-export function Loading() {
-  return (
-    <View className="items-center py-16">
-      <ActivityIndicator size="large" color={color.primaryFill} />
-    </View>
-  );
-}
-
 /** Shown above data when a refresh failed (old data stays visible). */
 export function ErrorBanner({ error, onRetry }: { error: ApiFail | null; onRetry?: () => void }) {
+  useTheme();
   if (!error) return null;
   const offline = error.code === 'offline';
   return (
-    <View className={`flex-row items-center gap-3 rounded-tile px-4 py-3 ${offline ? 'bg-soon' : 'bg-danger-soft'}`}>
+    <View className={`flex-row items-center gap-2 rounded-tile px-4 py-2 ${offline ? 'bg-warning-soft' : 'bg-danger-soft'}`}>
       <Icon name={offline ? 'wifi-off' : 'alert-circle-outline'} size={22} color={offline ? color.warning : color.danger} />
       <AppText variant="caption" className="flex-1" tone={offline ? 'warning' : 'danger'}>
         {offline ? 'You are offline. Showing saved data.' : error.message}
@@ -168,6 +165,7 @@ export function ErrorBanner({ error, onRetry }: { error: ApiFail | null; onRetry
 
 /** Horizontal bar for simple charts (movers, diet split). */
 export function Bar({ label, value, max, right, tint = color.primaryFill }: { label: string; value: number; max: number; right: string; tint?: string }) {
+  useTheme();
   const pct = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0;
   return (
     <View className="gap-1">
