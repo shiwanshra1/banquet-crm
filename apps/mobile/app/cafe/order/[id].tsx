@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, Share, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, KeyValue, Pending, PressScale, QrCode, Screen, Segmented, Sheet, SlideToConfirm, TextField, useToast } from '@/components';
+import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, KeyValue, Pending, PressScale, QrCode, Screen, Segmented, Sheet, SlideToConfirm, SwitchRow, TextField, useToast } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -44,6 +44,8 @@ export default function Order() {
   const [discount, setDiscount] = useState('');
   const [phone, setPhone] = useState('');
   const [paid, setPaid] = useState(false);
+  const [parts, setParts] = useState<{ cash: string; upi: string; card: string } | null>(null);
+  const [people, setPeople] = useState(1);
   const o = data?.order;
   const off = Math.min(rupeesToPaise(discount) ?? 0, o?.subtotalPaise ?? 0);
   const menu = (mn?.menu ?? []).filter((m) => m.active);
@@ -84,6 +86,8 @@ export default function Order() {
     const r = await run(() => api.get<{ upi?: string }>(`${path}/bill`));
     if (r) setBill(r);
   };
+  const net = (o?.subtotalPaise ?? 0) - off;
+  const gst = Math.round((net * (o?.gstPercent ?? 0)) / 100);
   const pay = async () => {
     // `expectedSubtotalPaise` stops a bill that grew on another phone from being settled at the old total.
     const seen = { discountPaise: off, expectedSubtotalPaise: o?.subtotalPaise };
@@ -91,8 +95,13 @@ export default function Order() {
       toast({ message: 'Pick the guest first.', tone: 'error' });
       throw new Error('refused');
     }
+    const split = method !== 'room' && parts ? (['cash', 'upi', 'card'] as const).map((m) => ({ method: m, amountPaise: rupeesToPaise(parts[m]) ?? 0 })).filter((x) => x.amountPaise > 0) : undefined;
+    if (split && (split.length < 2 || split.reduce((s, x) => s + x.amountPaise, 0) !== net + gst)) {
+      toast({ message: `The parts must add up to ${formatINR(net + gst)}.`, tone: 'error' });
+      throw new Error('refused');
+    }
     try {
-      await (method === 'room' ? api.post(`${path}/to-room`, { ...seen, stayId: stay }) : api.post(`${path}/pay`, { ...seen, method, guestPhone: phone.replace(/\D/g, '').slice(-10) || undefined }));
+      await (method === 'room' ? api.post(`${path}/to-room`, { ...seen, stayId: stay }) : api.post(`${path}/pay`, { ...seen, method, split, guestPhone: phone.replace(/\D/g, '').slice(-10) || undefined }));
       toast({ message: method === 'room' ? 'Added to the room bill' : 'Bill settled' });
     } catch (e) {
       const f = e instanceof ApiFail ? e : null;
@@ -118,8 +127,6 @@ export default function Order() {
   const closed = o.status !== 'open';
   const total = o.subtotalPaise + draftTotal;
   const cooked = o.lines.some((l) => l.kot !== 'new');
-  const net = o.subtotalPaise - off;
-  const gst = Math.round((net * o.gstPercent) / 100);
   return (
     <Screen
       title={o.tableName ? `Table ${o.tableName}` : o.guestName || 'Takeaway'}
@@ -208,7 +215,21 @@ export default function Order() {
         <Divider />
         <KeyValue k="To pay" v={formatINR(net + gst)} bold />
         <ChipPicker options={[{ value: 'upi', label: 'UPI', icon: 'qrcode' }, { value: 'cash', label: 'Cash', icon: 'cash' }, { value: 'card', label: 'Card', icon: 'credit-card-outline' }, ...(hotel ? [{ value: 'room' as const, label: 'Room bill', icon: 'bed-outline' as const }] : [])]} value={method} onChange={setMethod} />
-        {method === 'upi' && bill?.upi && !off ? <QrCode value={bill.upi} label="UPI QR for this bill" size={200} /> : null}
+        {method !== 'room' ? (
+          <View className="flex-row items-center gap-2">
+            <AppText className="flex-1">{people > 1 ? `${formatINR(Math.ceil((net + gst) / people / 100) * 100)} each for ${people}` : 'Split between friends'}</AppText>
+            <PressScale onPress={() => setPeople(Math.max(1, people - 1))} accessibilityRole="button" accessibilityLabel="One person less" className="h-12 w-12 items-center justify-center rounded-chip bg-primary-soft"><Icon name="minus" size={22} color={color.primary} /></PressScale>
+            <AppText weight="bold" style={{ minWidth: 24, textAlign: 'center' }}>{people}</AppText>
+            <PressScale onPress={() => setPeople(Math.min(50, people + 1))} accessibilityRole="button" accessibilityLabel="One person more" className="h-12 w-12 items-center justify-center rounded-chip bg-primary-soft"><Icon name="plus" size={22} color={color.primary} /></PressScale>
+          </View>
+        ) : null}
+        {method !== 'room' ? <SwitchRow title="Part cash, part UPI" value={!!parts} onChange={(v) => setParts(v ? { cash: '', upi: '', card: '' } : null)} /> : null}
+        {method !== 'room' && parts ? (
+          <View className="flex-row gap-2">
+            {(['cash', 'upi', 'card'] as const).map((m) => <View key={m} className="flex-1"><TextField label={m === 'upi' ? 'UPI' : m === 'cash' ? 'Cash' : 'Card'} prefix="₹" value={parts[m]} onChangeText={(v) => setParts({ ...parts, [m]: v })} keyboardType="decimal-pad" /></View>)}
+          </View>
+        ) : null}
+        {method === 'upi' && !parts && bill?.upi && !off ? <QrCode value={bill.upi} label="UPI QR for this bill" size={200} /> : null}
         {method === 'upi' && !bill?.upi ? <AppText variant="caption" tone="muted">Add your UPI ID in Settings to show a QR here.</AppText> : null}
         <View className="flex-row gap-2">
           <View className="flex-1"><TextField label="Discount" prefix="₹" value={discount} onChangeText={setDiscount} keyboardType="decimal-pad" /></View>
