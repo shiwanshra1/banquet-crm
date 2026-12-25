@@ -2,8 +2,8 @@ import { Hono } from 'hono';
 import { LEAD_STAGES, LeadInput, LeadUpdate, parseEnquiry, scoreLead, todayIST, type Lead } from '@atithi/shared';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { all, first, newId, nowIso } from '../lib/db';
-import { notFound, parse, parsePatch } from '../lib/errors';
+import { all, audit, first, newId, nowIso } from '../lib/db';
+import { notFound, parse, parsePatch, warnUnless } from '../lib/errors';
 import { requireOrg, requirePerm } from '../middleware/auth';
 
 export const leads = new Hono<AppEnv>();
@@ -42,7 +42,9 @@ leads.get('/', async (c) => {
   }
   if (q) {
     sql += ' AND (name LIKE ? OR phone LIKE ?)';
-    args.push(`%${q}%`, `%${q}%`);
+    // People paste numbers with +91 and spaces.
+    const digits = q.replace(/\D/g, '');
+    args.push(`%${q}%`, `%${digits.length >= 4 ? digits.slice(-10) : q}%`);
   }
   sql += ' ORDER BY updated_at DESC LIMIT 300';
   const rows = (await all<Record<string, unknown>>(c.env.DB, sql, ...args)).map(leadRow);
@@ -64,7 +66,11 @@ leads.post('/parse', async (c) => {
 });
 
 leads.post('/', async (c) => {
-  const b = parse(LeadInput, await c.req.json());
+  const raw: unknown = await c.req.json();
+  const b = parse(LeadInput, raw);
+  const same = await first<{ id: string; name: string; stage: string }>(c.env.DB, "SELECT id, name, stage FROM leads WHERE org_id = ? AND phone = ? AND stage NOT IN ('won', 'lost') AND event_type = ? ORDER BY updated_at DESC LIMIT 1", c.get('orgId'), b.phone, b.eventType);
+  if (same) warnUnless(raw, 'duplicate_lead', `${same.name} is already in your leads with this number.`, { leadId: same.id });
+  if (b.spaceId && !(await first(c.env.DB, 'SELECT 1 AS x FROM spaces WHERE id = ? AND org_id = ?', b.spaceId, c.get('orgId')))) throw notFound('Hall');
   const id = newId('ld');
   const at = nowIso();
   await c.env.DB.prepare(
@@ -75,7 +81,7 @@ leads.post('/', async (c) => {
 
 leads.patch('/:id', async (c) => {
   const b = parsePatch(LeadUpdate, await c.req.json());
-  const cur = await first<Record<string, unknown>>(c.env.DB, 'SELECT stage, created_at, first_response_minutes FROM leads WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
+  const cur = await first<Record<string, unknown>>(c.env.DB, 'SELECT name, stage, created_at, first_response_minutes FROM leads WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
   if (!cur) throw notFound('Lead');
   const cols: Record<string, unknown> = {
     name: b.name, phone: b.phone, source: b.source, event_type: b.eventType, event_date: b.eventDate, slot: b.slot,
@@ -91,5 +97,6 @@ leads.patch('/:id', async (c) => {
   cols.updated_at = nowIso();
   const set = Object.entries(cols).filter(([, v]) => v !== undefined);
   await c.env.DB.prepare(`UPDATE leads SET ${set.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ? AND org_id = ?`).bind(...set.map(([, v]) => v), c.req.param('id'), c.get('orgId')).run();
+  if (b.stage && b.stage !== cur.stage) await audit(c.env.DB, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'lead_stage', entity: 'lead', entityId: c.req.param('id'), summary: `${String(cur.name)}: ${String(cur.stage).replace('_', ' ')} → ${b.stage.replace('_', ' ')}` }).run();
   return c.json({ ok: true });
 });
