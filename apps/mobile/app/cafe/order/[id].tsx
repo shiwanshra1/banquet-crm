@@ -1,36 +1,51 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, Share, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, KeyValue, Loading, PressScale, QrCode, Screen, Segmented, Sheet, SlideToConfirm, TextField } from '@/components';
-import { color, pastel } from '@/theme';
-import { api } from '@/lib/api';
+import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, KeyValue, Pending, PressScale, QrCode, Screen, Segmented, Sheet, SlideToConfirm, TextField, useToast } from '@/components';
+import { color, useTheme } from '@/theme';
+import { api, ApiFail } from '@/lib/api';
+import { useSession } from '@/lib/session';
 import { haptic } from '@/lib/haptics';
 import { invalidate, useApi } from '@/lib/store';
 import { formatINR, rupeesToPaise } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
-import type { MenuItemOut, OrderOut } from '@/lib/types';
+import type { CafeTable, MenuItemOut, OrderOut } from '@/lib/types';
 
-const DIET_DOT: Record<string, string> = { veg: pastel.leafText, non_veg: pastel.danger, jain: pastel.amber, vegan: pastel.leaf };
+const dietDot = (d: string) => (d === 'non_veg' ? color.danger : d === 'jain' ? color.warning : color.success);
+const REASONS = ['Guest changed mind', 'Wrong dish', 'Took too long', 'Out of stock'];
 
 /**
  * One order: tap dishes to add them to a draft, "Send to kitchen" saves them and shares the KOT,
  * then Bill → QR / cash → slide to settle (stock is used automatically from recipes).
  */
 export default function Order() {
+  useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const path = `/v1/cafe/orders/${id}`;
-  const { data } = useApi<{ order: OrderOut }>(path);
+  const { data, error, refresh } = useApi<{ order: OrderOut }>(path);
   const { data: mn } = useApi<{ menu: MenuItemOut[] }>('/v1/cafe/menu');
-  const { run, busy } = useSubmit();
+  const { run, busy, fields } = useSubmit();
+  const toast = useToast();
   const [cat, setCat] = useState<string>('all');
   const [draft, setDraft] = useState<Record<string, number>>({});
   const [note, setNote] = useState('');
   const [bill, setBill] = useState<{ upi?: string } | null>(null);
-  const [method, setMethod] = useState<'upi' | 'cash' | 'card'>('upi');
+  const [method, setMethod] = useState<'upi' | 'cash' | 'card' | 'room'>('upi');
+  const [stay, setStay] = useState<string>();
+  const [gone, setGone] = useState<{ id: string; name: string; reason: string } | null>(null);
+  const [stop, setStop] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [ask, setAsk] = useState<string | null>(null);
+  const { can, org } = useSession();
+  const boss = can('approvals.manage');
+  const hotel = org?.venueType === 'hotel' || org?.venueType === 'unified';
+  const { data: tb } = useApi<{ tables: CafeTable[] }>(moving ? '/v1/cafe/tables' : null);
+  const { data: ih } = useApi<{ stays: { id: string; room: string; guest: string }[] }>(bill && method === 'room' ? '/v1/cafe/in-house' : null);
   const [discount, setDiscount] = useState('');
   const [phone, setPhone] = useState('');
   const [paid, setPaid] = useState(false);
   const o = data?.order;
+  const off = Math.min(rupeesToPaise(discount) ?? 0, o?.subtotalPaise ?? 0);
   const menu = (mn?.menu ?? []).filter((m) => m.active);
   const cats = useMemo(() => ['all', ...new Set(menu.map((m) => m.category))], [menu]);
   const shown = menu.filter((m) => cat === 'all' || m.category === cat);
@@ -50,40 +65,68 @@ export default function Order() {
     after();
     if (k) void Share.share({ message: k.slip });
   };
-  const removeLine = async (lineId: string) => {
-    const ok = await run(() => api.del(`${path}/lines/${lineId}`));
-    if (ok) after();
+  const removeLine = async (lineId: string, reason = '') => {
+    if (await run(() => api.del(`${path}/lines/${lineId}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`), 'Dish removed')) {
+      after();
+      setGone(null);
+    }
+  };
+  const move = async (tableId: string) => {
+    if (await run(() => api.post(`${path}/move`, { tableId }), 'Moved to the new table')) {
+      after();
+      setMoving(false);
+    }
+  };
+  const askDiscount = async () => {
+    if (await run(() => api.post(`${path}/discount-request`, { discountPaise: off, reason: ask }), 'Sent to the manager. Settle after the OK.')) setAsk(null);
   };
   const openBill = async () => {
     const r = await run(() => api.get<{ upi?: string }>(`${path}/bill`));
     if (r) setBill(r);
   };
   const pay = async () => {
-    const r = await run(() => api.post(`${path}/pay`, { method, discountPaise: rupeesToPaise(discount) ?? 0, guestPhone: phone.replace(/\D/g, '').slice(-10) || undefined }), 'Bill settled');
-    if (!r) throw new Error('refused');
+    // `expectedSubtotalPaise` stops a bill that grew on another phone from being settled at the old total.
+    const seen = { discountPaise: off, expectedSubtotalPaise: o?.subtotalPaise };
+    if (method === 'room' && !stay) {
+      toast({ message: 'Pick the guest first.', tone: 'error' });
+      throw new Error('refused');
+    }
+    try {
+      await (method === 'room' ? api.post(`${path}/to-room`, { ...seen, stayId: stay }) : api.post(`${path}/pay`, { ...seen, method, guestPhone: phone.replace(/\D/g, '').slice(-10) || undefined }));
+      toast({ message: method === 'room' ? 'Added to the room bill' : 'Bill settled' });
+    } catch (e) {
+      const f = e instanceof ApiFail ? e : null;
+      if (f?.code === 'bill_changed') after();
+      if (f?.code === 'needs_approval') setAsk('');
+      toast({ message: f?.message ?? 'Could not settle the bill.', tone: 'error' });
+      throw e;
+    }
     setPaid(true);
     after();
     invalidate('/v1/inventory', '/v1/dashboard');
     setTimeout(() => router.back(), 800);
   };
-  const cancel = async () => {
-    const ok = await run(() => api.post(`${path}/cancel`), 'Order cancelled');
+  const cancel = async (reason = '') => {
+    const ok = await run(() => api.post(`${path}/cancel`, { reason }), 'Order cancelled');
     if (ok) {
       after();
       router.back();
     }
   };
 
-  if (!o) return <Screen title="Order"><Loading /></Screen>;
+  if (!o) return <Screen title="Order"><Pending error={error} onRetry={refresh} shape={['detail', 'list', 'tiles']} /></Screen>;
   const closed = o.status !== 'open';
   const total = o.subtotalPaise + draftTotal;
+  const cooked = o.lines.some((l) => l.kot !== 'new');
+  const net = o.subtotalPaise - off;
+  const gst = Math.round((net * o.gstPercent) / 100);
   return (
     <Screen
       title={o.tableName ? `Table ${o.tableName}` : o.guestName || 'Takeaway'}
       subtitle={closed ? `${o.status} · ${formatINR(o.totalPaise)}` : `${o.lines.length} items · ${formatINR(total)} before GST`}
       footer={
         closed ? undefined : (
-          <View className="flex-row gap-3">
+          <View className="flex-row gap-2">
             <View className="flex-1"><BigButton icon="chef-hat" label={draftCount ? `Send ${draftCount}` : 'Send to kitchen'} onPress={send} loading={busy} disabled={!draftCount && !o.lines.some((l) => l.kot === 'new')} disabledReason="Add a dish first" /></View>
             <View className="flex-1"><BigButton variant="secondary" icon="receipt" label="Bill" onPress={openBill} disabled={!o.lines.length || draftCount > 0} disabledReason={draftCount ? 'Send the new dishes first' : 'Nothing to bill yet'} /></View>
           </View>
@@ -93,13 +136,13 @@ export default function Order() {
       {o.lines.length ? (
         <Card title="On the table">
           {o.lines.map((l) => (
-            <View key={l.id} className="flex-row items-center gap-2 py-1.5">
-              <View className="h-2.5 w-2.5 rounded-chip" style={{ backgroundColor: DIET_DOT[l.diet] }} />
+            <View key={l.id} className="flex-row items-center gap-2 py-2">
+              <View className="h-2.5 w-2.5 rounded-chip" style={{ backgroundColor: dietDot(l.diet) }} />
               <AppText className="flex-1">{l.qty} × {l.name}{l.note ? ` (${l.note})` : ''}</AppText>
               {l.kot === 'new' ? <Badge tone="peach" label="Not sent" /> : l.kot === 'sent' ? <Badge tone="blue" label="Cooking" /> : <Badge tone="green" label="Served" />}
               <AppText weight="medium" tabular>{formatINR(l.qty * l.pricePaise)}</AppText>
-              {!closed && l.kot === 'new' ? (
-                <PressScale onPress={() => void removeLine(l.id)} accessibilityRole="button" accessibilityLabel={`Remove ${l.name}`} className="h-9 w-9 items-center justify-center">
+              {!closed && (l.kot === 'new' || boss) ? (
+                <PressScale onPress={() => (l.kot === 'new' ? void removeLine(l.id) : setGone({ id: l.id, name: l.name, reason: '' }))} accessibilityRole="button" accessibilityLabel={`Remove ${l.name}`} className="h-12 w-12 items-center justify-center">
                   <Icon name="close" size={18} color={color.inkMuted} />
                 </PressScale>
               ) : null}
@@ -111,10 +154,10 @@ export default function Order() {
         <>
           {cats.length > 2 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              <Segmented options={cats.slice(0, 5).map((c) => ({ value: c, label: c === 'all' ? 'All' : c[0]!.toUpperCase() + c.slice(1) }))} value={cat} onChange={setCat} />
+              <Segmented options={cats.map((c) => ({ value: c, label: c === 'all' ? 'All' : c[0]!.toUpperCase() + c.slice(1) }))} value={cat} onChange={setCat} />
             </ScrollView>
           ) : null}
-          <View className="flex-row flex-wrap gap-3">
+          <View className="flex-row flex-wrap gap-2">
             {shown.map((m) => {
               const n = draft[m.id] ?? 0;
               return (
@@ -128,22 +171,22 @@ export default function Order() {
                   onLongPress={() => n && setDraft({ ...draft, [m.id]: n - 1 })}
                   accessibilityRole="button"
                   accessibilityLabel={`${m.name}, ${n} added. Long press to remove one.`}
-                  className={`gap-1 rounded-card border p-3 ${n ? 'border-primary bg-primary-soft' : 'border-border bg-surface'}`}
+                  className={`gap-1 rounded-card border p-4 ${n ? 'border-primary bg-primary-soft' : 'border-border bg-surface'}`}
                   style={{ width: '47.5%', minHeight: 84 }}
                 >
-                  <View className="flex-row items-center gap-1.5">
-                    <View className="h-2.5 w-2.5 rounded-chip" style={{ backgroundColor: DIET_DOT[m.diet] }} />
+                  <View className="flex-row items-center gap-2">
+                    <View className="h-2.5 w-2.5 rounded-chip" style={{ backgroundColor: dietDot(m.diet) }} />
                     <AppText weight="bold" className="flex-1" numberOfLines={2}>{m.name}</AppText>
                   </View>
                   <View className="flex-row items-center">
                     <AppText variant="label" tone="muted" className="flex-1">{formatINR(m.pricePaise)}</AppText>
-                    {n ? <View className="rounded-chip bg-primary px-2.5 py-0.5"><AppText variant="label" weight="bold" tone="inverse">{n}</AppText></View> : null}
+                    {n ? <View className="rounded-chip bg-primary-fill px-2 py-1"><AppText variant="label" weight="bold" tone="inverse">{n}</AppText></View> : null}
                   </View>
                 </PressScale>
               );
             })}
           </View>
-          {!menu.length ? <AppText tone="muted">No dishes yet — add them in Cafe → Menu & tables.</AppText> : null}
+          {!menu.length ? <AppText tone="muted">No dishes yet — the owner can add them in Cafe menu & tables.</AppText> : null}
           {draftCount ? (
             <>
               <AppText variant="caption" tone="muted">Tap a dish to add, long-press to remove one.</AppText>
@@ -151,24 +194,52 @@ export default function Order() {
             </>
           ) : null}
           <View className="pt-4">
-            <HoldToConfirm label="Hold to cancel order" holdLabel="Keep holding…" icon="close-circle-outline" onConfirm={cancel} />
+            {o.tableId ? <View className="mb-2"><BigButton variant="secondary" icon="swap-horizontal" label="Move to another table" onPress={() => setMoving(true)} testID="move-table" /></View> : null}
+            {!cooked ? <HoldToConfirm label="Hold to cancel order" holdLabel="Keep holding…" icon="close-circle-outline" onConfirm={() => void cancel()} />
+            : boss ? <BigButton variant="danger" icon="close-circle-outline" label="Cancel order" onPress={() => setStop('')} />
+            : <AppText variant="caption" tone="muted" className="text-center">The kitchen has this order. Only a manager can cancel it.</AppText>}
           </View>
         </>
       ) : null}
       <Sheet visible={!!bill} onClose={() => setBill(null)} title="Bill">
         <KeyValue k="Items" v={formatINR(o.subtotalPaise)} />
-        {rupeesToPaise(discount) ? <KeyValue k="Discount" v={`− ${formatINR(rupeesToPaise(discount)!)}`} /> : null}
-        <KeyValue k={`GST ${o.gstPercent}%`} v={formatINR(Math.round(((o.subtotalPaise - (rupeesToPaise(discount) ?? 0)) * o.gstPercent) / 100))} />
+        {off ? <KeyValue k="Discount" v={`− ${formatINR(off)}`} /> : null}
+        <KeyValue k={`GST ${o.gstPercent}%`} v={formatINR(gst)} />
         <Divider />
-        <KeyValue k="To pay" v={formatINR(o.subtotalPaise - (rupeesToPaise(discount) ?? 0) + Math.round(((o.subtotalPaise - (rupeesToPaise(discount) ?? 0)) * o.gstPercent) / 100))} bold />
-        <ChipPicker options={[{ value: 'upi', label: 'UPI', icon: 'qrcode' }, { value: 'cash', label: 'Cash', icon: 'cash' }, { value: 'card', label: 'Card', icon: 'credit-card-outline' }]} value={method} onChange={setMethod} />
-        {method === 'upi' && bill?.upi && !rupeesToPaise(discount) ? <QrCode value={bill.upi} label="UPI QR for this bill" size={200} /> : null}
+        <KeyValue k="To pay" v={formatINR(net + gst)} bold />
+        <ChipPicker options={[{ value: 'upi', label: 'UPI', icon: 'qrcode' }, { value: 'cash', label: 'Cash', icon: 'cash' }, { value: 'card', label: 'Card', icon: 'credit-card-outline' }, ...(hotel ? [{ value: 'room' as const, label: 'Room bill', icon: 'bed-outline' as const }] : [])]} value={method} onChange={setMethod} />
+        {method === 'upi' && bill?.upi && !off ? <QrCode value={bill.upi} label="UPI QR for this bill" size={200} /> : null}
         {method === 'upi' && !bill?.upi ? <AppText variant="caption" tone="muted">Add your UPI ID in Settings to show a QR here.</AppText> : null}
-        <View className="flex-row gap-3">
+        <View className="flex-row gap-2">
           <View className="flex-1"><TextField label="Discount" prefix="₹" value={discount} onChangeText={setDiscount} keyboardType="decimal-pad" /></View>
           <View className="flex-1"><TextField label="Guest mobile (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" /></View>
         </View>
-        <SlideToConfirm label="Slide when paid" onConfirm={pay} done={paid} />
+        {method === 'room' ? (ih && !ih.stays.length ? <AppText tone="muted">No guest is checked in right now.</AppText> : <ChipPicker label="Which guest" icon="bed-outline" options={(ih?.stays ?? []).map((s) => ({ value: s.id, label: `${s.room} · ${s.guest}` }))} value={stay} onChange={setStay} />) : null}
+        {ask !== null ? (
+          <Card quiet title="Ask the manager for this discount">
+            <TextField label="Why" value={ask} onChangeText={setAsk} placeholder="Regular guest, food was late…" error={fields.reason} />
+            <View className="mt-2"><BigButton compact icon="send-outline" label="Send request" onPress={askDiscount} loading={busy} disabled={ask.trim().length < 2} disabledReason="Say why" /></View>
+          </Card>
+        ) : null}
+        <SlideToConfirm label={method === 'room' ? 'Slide to add to room' : 'Slide when paid'} onConfirm={pay} done={paid} testID="settle" />
+      </Sheet>
+      <Sheet visible={moving} onClose={() => setMoving(false)} title="Move to which table?">
+        {tb ? (
+          <ChipPicker icon="table-chair" options={tb.tables.filter((t) => !t.order).map((t) => ({ value: t.id, label: t.name }))} value={undefined} onChange={(v) => void move(v)} />
+        ) : <Pending error={null} onRetry={() => undefined} shape={['tiles']} />}
+        {tb && !tb.tables.some((t) => !t.order) ? <AppText tone="muted">Every table is busy.</AppText> : null}
+      </Sheet>
+      <Sheet visible={!!gone} onClose={() => setGone(null)} title={gone ? `Remove ${gone.name}?` : ''}>
+        {gone ? (
+          <>
+            <ChipPicker label="Why" icon="comment-question-outline" options={REASONS.map((r) => ({ value: r, label: r }))} value={gone.reason} onChange={(v) => setGone({ ...gone, reason: v })} />
+            <BigButton variant="danger" icon="close-circle-outline" label="Remove dish" onPress={() => removeLine(gone.id, gone.reason)} loading={busy} disabled={!gone.reason} disabledReason="Pick a reason" />
+          </>
+        ) : null}
+      </Sheet>
+      <Sheet visible={stop !== null} onClose={() => setStop(null)} title="Why cancel this order?">
+        <ChipPicker icon="comment-question-outline" options={['Guest left', ...REASONS].map((r) => ({ value: r, label: r }))} value={stop ?? ''} onChange={setStop} />
+        <BigButton variant="danger" icon="close-circle-outline" label="Cancel order" onPress={() => cancel(stop ?? '')} loading={busy} disabled={!stop} disabledReason="Pick a reason" />
       </Sheet>
     </Screen>
   );
