@@ -44,7 +44,7 @@ export default function EnquiryStatsScreen() {
           </Card>
           <Card tag="Busy hours" title="When enquiries come in">
             <Heatmap grid={s.heatmap} />
-            <AppText variant="caption" tone="muted" className="mt-1">Darker = more enquiries. Keep your best person on the phone then.</AppText>
+            <AppText variant="caption" tone="muted" className="mt-1">Darker means more enquiries. Keep your best person on the phone then.</AppText>
           </Card>
           <Card tag="Follow-ups" title="Called back on time?">
             <View className="flex-row items-center gap-4">
