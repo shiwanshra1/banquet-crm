@@ -190,7 +190,9 @@ export function salesAlert(todayPaise: Paise, sameWeekdayPaise: readonly Paise[]
 export function parseTable(text: string): string[][] {
   const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim().length);
   if (!lines.length) return [];
-  const sep = lines[0]!.includes('\t') ? '\t' : ',';
+  // Excel saves CSV with semicolons on some computers.
+  const head = lines[0]!;
+  const sep = head.includes('\t') ? '\t' : head.split(';').length > head.split(',').length ? ';' : ',';
   return lines.map((line) => {
     const out: string[] = [];
     let cur = '';
@@ -214,4 +216,14 @@ export function parseTable(text: string): string[][] {
 export function headerIndex(header: readonly string[]): Record<string, number> {
   const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
   return Object.fromEntries(header.map((h, i) => [key(h), i]));
+}
+
+/** A date typed in Excel → YYYY-MM-DD. Reads 2025-04-01 and the Indian 01/04/2025, 1-4-25. Empty when it is no real date. */
+export function readDate(v: string): string {
+  const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(v.trim());
+  const ind = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/.exec(v.trim());
+  const [y, m, d] = iso ? [iso[1]!, iso[2]!, iso[3]!] : ind ? [ind[3]!.length === 2 ? `20${ind[3]}` : ind[3]!, ind[2]!, ind[1]!] : ['', '', ''];
+  const out = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const t = new Date(`${out}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === out ? out : '';
 }
