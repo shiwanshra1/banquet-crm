@@ -14,7 +14,8 @@ describe('payroll', () => {
     const p = payFor({ payType: 'monthly', ratePaise: 2600000, days });
     expect(p.paidDays).toBe(12.5);
     expect(p.payPaise).toBe(1250000);
-    expect(payFor({ payType: 'monthly', ratePaise: 2600000, days, paidLeave: true }).payPaise).toBe(1350000);
+    // Approved casual or sick leave is a paid day.
+    expect(payFor({ payType: 'monthly', ratePaise: 2600000, days: days.map((d) => ({ ...d, paidLeave: d.status === 'leave' })) }).payPaise).toBe(1350000);
   });
   it('pays daily and hourly staff', () => {
     expect(payFor({ payType: 'daily', ratePaise: 60000, days: [day('2027-01-01'), day('2027-01-02', 'half_day', 4)] }).payPaise).toBe(90000);
