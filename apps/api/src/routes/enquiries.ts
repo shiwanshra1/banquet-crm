@@ -146,6 +146,11 @@ enquiries.post('/:id/to-lead', requirePerm('crm.manage'), async (c) => {
 
 enquiries.post('/:id/link', log, async (c) => {
   const { stayId, outcome } = (await c.req.json()) as { stayId?: string; outcome?: string };
+  const e = await first<{ by_uid: string; assigned_uid: string | null }>(c.env.DB, 'SELECT by_uid, assigned_uid FROM enquiries WHERE id = ? AND org_id = ? AND voided_reason IS NULL', c.req.param('id'), c.get('orgId'));
+  if (!e) throw notFound('Enquiry');
+  const uid = c.get('caller').uid;
+  if (!has(c, 'enquiry.manage') && !has(c, 'rooms.manage') && e.by_uid !== uid && e.assigned_uid !== uid) throw new ApiError(403, 'forbidden', 'This enquiry belongs to someone else.');
+  if (stayId && !(await first(c.env.DB, 'SELECT 1 AS x FROM stays WHERE id = ? AND org_id = ?', stayId, c.get('orgId')))) throw notFound('Stay');
   await c.env.DB.prepare("UPDATE enquiries SET stay_id = COALESCE(?, stay_id), outcome = COALESCE(?, outcome), status = 'closed', closed_at = COALESCE(closed_at, ?) WHERE id = ? AND org_id = ?")
     .bind(stayId ?? null, outcome === 'booked' ? 'booked' : null, nowIso(), c.req.param('id'), c.get('orgId')).run();
   return c.json({ ok: true });
@@ -170,6 +175,7 @@ enquiries.post('/:id/void', async (c) => {
 enquiries.get('/stats', manage, async (c) => {
   const to = c.req.query('to') ?? todayIST();
   const from = c.req.query('from') ?? addDays(to, -29);
+  if (![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)))) throw new ApiError(400, 'invalid', 'Dates must be YYYY-MM-DD.');
   const start = new Date(Date.parse(`${from}T00:00:00+05:30`)).toISOString();
   const end = new Date(Date.parse(`${to}T00:00:00+05:30`) + 86_400_000).toISOString();
   const rows = await all<{ channel: string; purpose: string; outcome: string; created_at: string; by_uid: string; by_name: string | null; staff_name: string | null; for_date: string | null; rooms_wanted: number | null; party_size: number | null; competitor_note: string; follow_up_on: string | null; closed_at: string | null; status: string }>(
@@ -212,7 +218,7 @@ enquiries.get('/stats', manage, async (c) => {
   }
   const unavailable = rows.filter((r) => r.outcome === 'unavailable');
   const followUps = rows.filter((r) => r.follow_up_on);
-  const onTime = followUps.filter((r) => r.closed_at && r.closed_at.slice(0, 10) <= r.follow_up_on!).length;
+  const onTime = followUps.filter((r) => r.closed_at && todayIST(new Date(r.closed_at)) <= r.follow_up_on!).length;
   const overdue = followUps.filter((r) => r.status === 'open' && r.follow_up_on! < todayIST()).length;
   return c.json({
     from, to, total: rows.length, salesEnquiries: sales.length, booked, conversionPct: sales.length ? Math.round((booked / sales.length) * 100) : 0,
