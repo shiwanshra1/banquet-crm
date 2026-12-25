@@ -55,6 +55,9 @@ describe('HRMS', () => {
     expect((await call(WAITER, 'POST', '/v1/hr/checkin', { code: wrong })).status).toBe(400);
     expect((await call(CHEF, 'POST', '/v1/hr/checkin', { code: k.json.code })).status).toBe(409); // chef has no staff profile
     expect((await call(WAITER, 'POST', '/v1/hr/checkin', { code: k.json.code })).json.action).toBe('in');
+    // A second tap in the same minute must not check the person out.
+    expect((await call(WAITER, 'POST', '/v1/hr/checkin', { code: k.json.code })).json.error.code).toBe('just_in');
+    await env.DB.prepare('UPDATE attendance SET check_in_at = ? WHERE staff_id = ?').bind(new Date(Date.now() - 600_000).toISOString(), ramId).run();
     expect((await call(WAITER, 'POST', '/v1/hr/checkin', { code: k.json.code })).json.action).toBe('out');
     expect((await call(WAITER, 'POST', '/v1/hr/checkin', { code: k.json.code })).status).toBe(409);
     const reg = await call(OWNER, 'GET', '/v1/hr/attendance');
@@ -146,7 +149,10 @@ describe('hotel rooms', () => {
     // Check in, leave a day early: the last night frees up.
     expect((await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/out`)).status).toBe(409);
     expect((await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/in`)).status).toBe(200);
-    const out = await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/out`);
+    // Money is still due: the desk is told first, and may go on.
+    const warn = await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/out`);
+    expect(warn.json.error).toMatchObject({ code: 'balance_due', details: { canContinue: true } });
+    const out = await call(OWNER, 'POST', `/v1/rooms/stays/${a.json.id}/out`, { ok: ['balance_due'] });
     expect(out.json.stay.checkOut).toBe(D(1));
     expect((await call(OWNER, 'POST', '/v1/rooms/stays', { roomId: r101, guestName: 'Walk-in', checkIn: D(1), checkOut: D(3) })).status).toBe(201);
     expect((await call(CHEF, 'GET', '/v1/rooms/stays')).status).toBe(403);
@@ -163,7 +169,7 @@ describe('hotel rooms', () => {
 describe('reports and forecasts', () => {
   it('learns turnout from past events and predicts plates', async () => {
     for (const [n, actual] of [[-30, 410], [-20, 400], [-10, 420]] as const) {
-      const b = await call(OWNER, 'POST', '/v1/bookings', { spaceId: hallId, date: D(n), slot: 'evening', status: 'confirmed', title: `Wedding ${n}`, clientName: 'Past Client', clientPhone: '9822233344', eventType: 'wedding', guests: 500, platePaise: 100000, gstPercent: 18 });
+      const b = await call(OWNER, 'POST', '/v1/bookings', { spaceId: hallId, date: D(n), slot: 'evening', status: 'confirmed', title: `Wedding ${n}`, clientName: 'Past Client', clientPhone: '9822233344', eventType: 'wedding', guests: 500, platePaise: 100000, gstPercent: 18, ok: ['past_date'] });
       await call(OWNER, 'PATCH', `/v1/bookings/${b.json.id}`, { status: 'completed', actualGuests: actual });
     }
     const up = await call(OWNER, 'POST', '/v1/bookings', { spaceId: hallId, date: D(15), slot: 'evening', status: 'hold', title: 'Upcoming wedding', clientName: 'Next Client', clientPhone: '9833344455', eventType: 'wedding', guests: 300, platePaise: 100000, gstPercent: 18 });
