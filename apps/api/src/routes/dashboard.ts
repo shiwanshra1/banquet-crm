@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { addDays, computeQuote, todayIST, type Addon } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, first, jsonArr, releaseExpiredHolds } from '../lib/db';
+import { waitingFor } from '../lib/waiting';
 import { requireOrg, has } from '../middleware/auth';
 
 export const dashboard = new Hono<AppEnv>();
@@ -16,7 +17,7 @@ dashboard.get('/', async (c) => {
   const week = addDays(today, 7);
   await releaseExpiredHolds(db);
 
-  const events = await all<Record<string, unknown>>(
+  const events = !has(c, 'events.view') ? [] : await all<Record<string, unknown>>(
     db,
     `SELECT b.id, b.title, b.date, b.slot, b.status, b.guests, b.plate_paise, b.rent_paise, b.addons_json, b.gst_percent, b.hold_expires_at, s.name AS space_name,
        (SELECT COALESCE(SUM(amount_paise), 0) FROM payments p WHERE p.booking_id = b.id) AS paid
@@ -33,9 +34,16 @@ dashboard.get('/', async (c) => {
     };
   });
 
+  const roomsNow = await first<{ total: number; taken: number; arrivals: number; departures: number }>(db,
+    `SELECT (SELECT COUNT(*) FROM rooms WHERE org_id = ? AND active = 1) AS total, (SELECT COUNT(*) FROM stays WHERE org_id = ? AND status = 'in') AS taken,
+      (SELECT COUNT(*) FROM stays WHERE org_id = ? AND status = 'reserved' AND check_in = ?) AS arrivals, (SELECT COUNT(*) FROM stays WHERE org_id = ? AND status = 'in' AND check_out <= ?) AS departures`,
+    orgId, orgId, orgId, today, orgId, today);
   const out: Record<string, unknown> = {
     today,
     role,
+    waiting: await waitingFor(c),
+    // The building on Home: which share of the rooms is taken tonight, and whether the lawn is lit.
+    rooms: roomsNow?.total ? { total: roomsNow.total, inHouse: roomsNow.taken, arrivals: roomsNow.arrivals, departures: roomsNow.departures } : undefined,
     todayEvents: upcoming.filter((e) => e.date === today),
     weekEvents: upcoming.filter((e) => e.date !== today),
     holdsExpiringSoon: upcoming.filter((e) => e.status === 'hold' && e.holdExpiresAt && Date.parse(String(e.holdExpiresAt)) - Date.now() < 24 * 3_600_000).length,
@@ -76,7 +84,7 @@ dashboard.get('/', async (c) => {
   if (has(c, 'inventory.view')) {
     const low = await first<{ n: number }>(
       db,
-      `SELECT COUNT(*) AS n FROM items i WHERE i.org_id = ? AND i.active = 1
+      `SELECT COUNT(*) AS n FROM items i WHERE i.org_id = ? AND i.active = 1 AND i.reorder_level > 0
        AND COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id = i.id), 0) <= i.reorder_level`,
       orgId,
     );
