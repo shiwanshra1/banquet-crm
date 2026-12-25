@@ -13,6 +13,7 @@ export * from './DateField';
 export * from './Icon';
 export * from './MonthGrid';
 export * from './QrCode';
+export * from './Scanner';
 export * from './Screen';
 export * from './Sheet';
 export * from './Skeleton';
