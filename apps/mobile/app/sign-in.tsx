@@ -3,30 +3,32 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { AppText, BigButton, Card, Icon, Sheet, TextField, useToast } from '@/components';
-import { color, pastel } from '@/theme';
+import { color, useTheme } from '@/theme';
 import { useT } from '@/i18n/context';
 import { demoAllowed, hasFirebase, SignInError, useAuth } from '@/lib/auth';
 
 /** Flat pastel illustration: a banquet hall with a canopy, string lights and a table (no photos, UX 1.1 §3.4). */
 function HallArt() {
+  useTheme();
   return (
     <Svg width={260} height={170} viewBox="0 0 260 170" accessibilityElementsHidden>
-      <Rect x="0" y="0" width="260" height="170" rx="28" fill={pastel.blueSoft} />
-      <Circle cx="210" cy="40" r="18" fill={pastel.sun} />
-      <Path d="M40 80 Q130 20 220 80 Z" fill={pastel.peach} />
-      <Rect x="48" y="80" width="164" height="70" rx="10" fill={pastel.white} />
-      <Rect x="112" y="104" width="36" height="46" rx="6" fill={pastel.leafSoft} />
+      <Rect x="0" y="0" width="260" height="170" rx="28" fill={color.primarySoft} />
+      <Circle cx="210" cy="40" r="18" fill={color.warningSoft} />
+      <Path d="M40 80 Q130 20 220 80 Z" fill={color.warningSoft} />
+      <Rect x="48" y="80" width="164" height="70" rx="10" fill={color.onPrimary} />
+      <Rect x="112" y="104" width="36" height="46" rx="6" fill={color.successSoft} />
       {[60, 80, 100, 120, 140, 160, 180, 200].map((x, i) => (
-        <Circle key={x} cx={x} cy={78 + (i % 2) * 4} r="3.5" fill={i % 2 ? pastel.sunGlow : pastel.blue} />
+        <Circle key={x} cx={x} cy={78 + (i % 2) * 4} r="3.5" fill={i % 2 ? color.warningFill : color.action} />
       ))}
-      <Rect x="64" y="100" width="30" height="20" rx="5" fill={pastel.lavender} />
-      <Rect x="166" y="100" width="30" height="20" rx="5" fill={pastel.lavender} />
-      <Rect x="20" y="150" width="220" height="8" rx="4" fill={pastel.leaf} opacity="0.35" />
+      <Rect x="64" y="100" width="30" height="20" rx="5" fill={color.surfaceMuted} />
+      <Rect x="166" y="100" width="30" height="20" rx="5" fill={color.surfaceMuted} />
+      <Rect x="20" y="150" width="220" height="8" rx="4" fill={color.successFill} opacity="0.35" />
     </Svg>
   );
 }
 
 export default function SignIn() {
+  useTheme();
   const { t, lang, setLang } = useT();
   const { signInGoogle, signInDemo } = useAuth();
   const toast = useToast();
@@ -45,7 +47,7 @@ export default function SignIn() {
     }
   };
   return (
-    <View className="flex-1 bg-background px-5" style={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }}>
+    <View className="flex-1 bg-background px-4" style={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }}>
       <View className="flex-row justify-end">
         <BigButton compact variant="soft" icon="translate" label={lang === 'en' ? 'हिंदी' : 'English'} onPress={() => setLang(lang === 'en' ? 'hi' : 'en')} />
       </View>
@@ -66,7 +68,7 @@ export default function SignIn() {
           </AppText>
         </View>
       </View>
-      <View className="gap-3">
+      <View className="gap-2">
         <BigButton icon="google" label={t('auth.google')} onPress={google} loading={busy} disabled={!hasFirebase} disabledReason="Google sign-in turns on once Firebase is connected (see README). Use the demo for now." testID="google" />
         {demoAllowed ? <BigButton variant="secondary" icon="play-circle-outline" label="Try the demo" onPress={() => setDemo(true)} testID="demo" /> : null}
         <AppText variant="caption" tone="muted" className="text-center">
@@ -74,7 +76,7 @@ export default function SignIn() {
         </AppText>
       </View>
       <Sheet visible={demo} onClose={() => setDemo(false)} title="Try the demo">
-        <Card green>
+        <Card quiet>
           <AppText tone="muted">Demo sign-in works without Google, for testing. Your data is real on the server you point the app at.</AppText>
         </Card>
         <TextField label="Your name" value={name} onChangeText={setName} placeholder="e.g. Rakesh Gupta" autoFocus />
