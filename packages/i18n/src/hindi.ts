@@ -9,15 +9,19 @@ import { PHRASES } from './phrases';
 const TABLE = new Map<string, string>();
 for (const line of PHRASES.split('\n')) {
   const i = line.indexOf('=');
-  if (i > 0) TABLE.set(line.slice(0, i).trim().toLowerCase(), line.slice(i + 1).trim());
+  if (i > 0) TABLE.set(line.slice(0, i).trim().toLowerCase().replace(/#%/g, '#'), line.slice(i + 1).trim());
 }
-const NUM = /[₹~]?\d+(?:[.,:]\d+)*(?:%|(?:st|nd|rd|th)\b)?/g;
+const NUM = /[₹~]?\d+(?:[.,:]\d+)*(?:%| ?(?:L|Cr|K|k|am|pm|AM|PM)\b)?/g;
+const DATE = /^(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun),? )?(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)( \d{4})?$/;
+const MONTH: Record<string, string> = { Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून', Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितंबर', Oct: 'अक्टूबर', Nov: 'नवंबर', Dec: 'दिसंबर' };
 
 function one(text: string): string | undefined {
   const s = text.trim();
   if (!s) return undefined;
   const direct = TABLE.get(s.toLowerCase());
   if (direct !== undefined) return direct;
+  const d = DATE.exec(s);
+  if (d) return `${d[1] ? `${TABLE.get(d[1].toLowerCase()) ?? d[1]}, ` : ''}${d[2]} ${MONTH[d[3]!]}${d[4] ?? ''}`;
   const nums = s.match(NUM);
   if (!nums) return undefined;
   const hit = TABLE.get(s.replace(NUM, '#').toLowerCase());
@@ -32,11 +36,11 @@ export function hindi(text: string): string | undefined {
   const lead = /^\s*/.exec(text)![0];
   const tail = /\s*$/.exec(text)![0];
   if (whole !== undefined) return lead + whole + tail;
-  for (const sep of [' · ', '\n', ': ', ', ']) {
+  for (const sep of [' · ', '\n', ' → ', ': ', ', ']) {
     if (!text.includes(sep)) continue;
     const parts = text.split(sep);
     const done = parts.map((p) => one(p));
-    if (done.some((d) => d !== undefined)) return parts.map((p, i) => done[i] ?? (sep === ' · ' || sep === '\n' ? hindi(p) : undefined) ?? p).join(sep);
+    if (done.some((d) => d !== undefined)) return parts.map((p, i) => done[i] ?? (sep !== ': ' && sep !== ', ' ? hindi(p) : undefined) ?? p).join(sep);
   }
   return undefined;
 }
