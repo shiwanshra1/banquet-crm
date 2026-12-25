@@ -47,21 +47,21 @@ export interface MoveOut { id: string; type: string; qty: number; unitCostPaise?
 export interface MoverRow { itemId: string; name: string; usedQty: number; costPaise: number; onHand: number; unit: string; usedValuePaise: number; velocity: 'fast' | 'steady' | 'slow' | 'dead' }
 export interface PackageOut { id: string; name: string; kind: string; platePaise: number; lines: { itemId: string; name: string; unit: string; qtyPerPlate: number; costPaise: number }[]; foodCostPaise: number; foodCostPct: number | null }
 export interface Vendor { id: string; name: string; phone: string; gstin: string; categories: string[] }
-export interface PoOut { id: string; vendorId: string; vendorName: string; vendorPhone: string; status: 'draft' | 'sent' | 'received' | 'cancelled'; expectedOn?: string; note: string; createdAt: string; receivedAt?: string; lines: { itemId: string; name: string; unit: string; qty: number; unitCostPaise: number }[]; totalPaise: number }
+export interface PoOut { id: string; vendorId: string; vendorName: string; vendorPhone: string; status: 'draft' | 'sent' | 'received' | 'cancelled'; expectedOn?: string; note: string; createdAt: string; receivedAt?: string; lines: { itemId: string; name: string; unit: string; qty: number; unitCostPaise: number }[]; totalPaise: number; paidPaise?: number; paidMethod?: string; paidAt?: string }
 export interface Member { uid: string; role: Role; joinedAt: string; name?: string; email?: string }
 
 // ── Phase 2 ──────────────────────────────────────────────────────────────
 export interface StaffOut { id: string; uid?: string; name: string; phone: string; title: string; payType: 'monthly' | 'daily' | 'hourly'; ratePaise?: number; joinedOn?: string; active: boolean }
-export interface RegisterRow { staffId: string; name: string; title: string; status?: 'present' | 'half_day' | 'leave' | 'absent'; checkInAt?: string; checkOutAt?: string; method?: string; note?: string }
+export interface RegisterRow { staffId: string; name: string; title: string; status?: 'present' | 'half_day' | 'leave' | 'absent'; checkInAt?: string; checkOutAt?: string; method?: string; note?: string; breakMinutes?: number; lateMinutes?: number }
 export interface ShiftOut { id: string; staffId: string; staffName: string; date: string; startTime: string; endTime: string; bookingId?: string; bookingTitle?: string; roleNote: string }
 export interface TaskOut { id: string; title: string; bookingId?: string; bookingTitle?: string; staffId?: string; staffName?: string; dueDate?: string; status: 'open' | 'done' }
 export interface MyDay { staff: { id: string; name: string; title: string } | null; today: { status: string; checkInAt: string; checkOutAt?: string } | null; next: 'in' | 'out' | 'done'; leave?: boolean | string | null; shifts: { id: string; date: string; startTime: string; endTime: string; bookingTitle?: string; roleNote: string }[]; tasks: { id: string; title: string; dueDate?: string }[] }
-export interface PayrollRow { staffId: string; name: string; title: string; payType: string; ratePaise: number; present: number; halfDays: number; leave: number; paidDays: number; hours: number; payPaise: number }
+export interface PayrollRow { staffId: string; name: string; title: string; payType: string; ratePaise: number; present: number; halfDays: number; leave: number; paidDays: number; hours: number; missingOut: number; lateDays: number; extraHours: number; payPaise: number; advancePaise: number; netPaise: number; carryPaise: number }
 
 export interface CafeTable { id: string; name: string; seats: number; zone: string; order: { id: string; openedAt: string; guestName: string; subtotalPaise: number; unsent: number } | null }
 export interface MenuItemOut { id: string; name: string; category: string; pricePaise: number; diet: string; active: boolean; lines: { itemId: string; name: string; unit: string; qty: number }[]; costPaise?: number; foodCostPct?: number | null }
 export interface OrderOut {
-  id: string; tableId?: string; tableName?: string; status: string; guestName: string; guestPhone?: string; openedAt: string; closedAt?: string; payMethod?: string; gstPercent: number;
+  id: string; tableId?: string; tableName?: string; status: string; guestName: string; guestPhone?: string; openedAt: string; closedAt?: string; payMethod?: string; pays?: { method: string; amountPaise: number }[]; gstPercent: number;
   lines: { id: string; menuItemId: string; name: string; diet: string; qty: number; pricePaise: number; note: string; kot: 'new' | 'sent' | 'served' }[];
   subtotalPaise: number; discountPaise: number; gst: { cgst: number; sgst: number; igst: number; total: number }; totalPaise: number;
 }
