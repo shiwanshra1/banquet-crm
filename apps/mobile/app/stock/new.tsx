@@ -34,11 +34,11 @@ export default function NewItem() {
       <TextField label="Item name" value={name} onChangeText={setName} placeholder="Basmati rice" error={fields.name} />
       <ChipPicker label="Category" options={ITEM_CATEGORIES.map((c) => ({ value: c, label: cap(c) }))} value={category} onChange={setCategory} scroll />
       <ChipPicker label="Counted in" options={UNITS.map((u) => ({ value: u, label: UNIT_LABEL[u]! }))} value={unit} onChange={setUnit} scroll />
-      <View className="flex-row gap-3">
+      <View className="flex-row gap-2">
         <View className="flex-1"><TextField label={`In stock now (${UNIT_LABEL[unit]})`} value={opening} onChangeText={setOpening} keyboardType="decimal-pad" /></View>
         <View className="flex-1"><TextField label={`Cost per ${UNIT_LABEL[unit]}`} prefix="₹" value={cost} onChangeText={setCost} keyboardType="decimal-pad" error={fields.costPaise} /></View>
       </View>
-      <View className="flex-row gap-3">
+      <View className="flex-row gap-2">
         <View className="flex-1"><TextField label="Warn me below" value={reorder} onChangeText={setReorder} keyboardType="decimal-pad" hint="Reorder level" /></View>
         <View className="flex-1"><TextField label="Shelf life (days)" value={shelf} onChangeText={setShelf} keyboardType="number-pad" hint="0 = doesn't expire" /></View>
       </View>
