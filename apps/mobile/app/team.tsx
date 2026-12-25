@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { canAssignRole, PERMISSION_LABEL, PERMISSIONS, permissionsOf, ROLE_LABEL, ROLES, type Permission, type Role } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, ListRow, Loading, QrCode, Screen, Segmented, Sheet, SwitchRow, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, ListRow, Pending, QrCode, Screen, Segmented, Sheet, SwitchRow, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useSession } from '@/lib/session';
@@ -34,10 +34,11 @@ type Edit = { m: Member3; role: Role; dept: string; outlets: string[] | null; cu
 
 /** Who is in the team, what they can see, how new people join (code / QR / pre-approved email). */
 export default function Team() {
+  useTheme();
   const { org, role: myRole } = useSession();
   const { user } = useAuth();
   const [tab, setTab] = useState<'people' | 'join'>('people');
-  const { data } = useApi<{ members: Member3[] }>('/v1/org/members');
+  const { data, error, refresh } = useApi<{ members: Member3[] }>('/v1/org/members');
   const { data: jc } = useApi<{ code: string; name?: string }>('/v1/org/join-code');
   const { data: pre } = useApi<{ preapproved: { email: string; role: Role; department: string; usedAt?: string }[] }>('/v1/org/preapproved');
   const { data: ol } = useApi<{ outlets: Outlet[] }>('/v1/org/outlets');
@@ -78,7 +79,7 @@ export default function Team() {
     if (await run(() => api.del(`/v1/org/preapproved/${encodeURIComponent(email)}`), 'Removed')) invalidate('/v1/org/preapproved');
   };
 
-  if (!data) return <Screen title="Team"><Loading /></Screen>;
+  if (!data) return <Screen title="Team"><Pending error={error} onRetry={refresh} shape={['list']} /></Screen>;
   return (
     <Screen title="Team" subtitle={`${data.members.length} people can sign in`}>
       <Segmented options={[{ value: 'people', label: 'People & roles' }, { value: 'join', label: 'How to join' }]} value={tab} onChange={setTab} />
@@ -90,8 +91,8 @@ export default function Team() {
                 {i ? <Divider /> : null}
                 <ListRow
                   icon="account-circle-outline"
-                  iconBg={m.role === 'owner' ? pastel.lavender : undefined}
-                  iconColor={m.role === 'owner' ? pastel.night : undefined}
+                  iconBg={m.role === 'owner' ? color.surfaceMuted : undefined}
+                  iconColor={m.role === 'owner' ? color.primary : undefined}
                   title={`${m.name ?? m.email ?? 'Member'}${m.uid === user?.uid ? ' (you)' : ''}`}
                   subtitle={`${m.email ?? ''}${m.department ? ` · ${DEPT_LABEL[m.department] ?? m.department}` : ''}${m.outlets ? ` · ${m.outlets.length} outlet${m.outlets.length === 1 ? '' : 's'}` : ''}${m.customPerms ? ' · custom access' : ''}`}
                   right={<Badge tone={m.role === 'owner' ? 'lavender' : 'blue'} label={ROLE_LABEL[m.role]} />}
@@ -107,21 +108,21 @@ export default function Team() {
         <>
           <Card tag="Property code" title="Staff scan or type this">
             {jc ? (
-              <View className="items-center gap-3">
+              <View className="items-center gap-2">
                 <QrCode value={`atithiflow://join?code=${jc.code}`} size={200} label={`Property code ${jc.code}`} />
                 <AppText variant="display" weight="bold" style={{ letterSpacing: 6 }}>{jc.code}</AppText>
                 <AppText variant="caption" tone="muted" className="text-center">New staff sign in with Google, tap “Join a property” and enter this code. You approve each person before they see anything.</AppText>
-                <View className="flex-row gap-3">
+                <View className="flex-row gap-2">
                   <View className="flex-1"><BigButton compact icon="share-variant" label="Share" onPress={() => shareCode(jc.code)} /></View>
                   <View className="flex-1"><BigButton compact variant="soft" icon="refresh" label="New code" onPress={resetCode} loading={busy} /></View>
                 </View>
               </View>
-            ) : <Loading />}
+            ) : <Pending error={error} onRetry={refresh} shape={['list']} />}
           </Card>
           <Card tag="Skip the approval" title="Pre-approved emails" right={<BigButton compact variant="soft" icon="plus" label="Add" onPress={() => setNewPre({ email: '', role: 'staff' })} />}>
             <AppText variant="caption" tone="muted">When one of these emails signs in with Google, they join straight away with the role you chose.</AppText>
             {pre?.preapproved.map((p) => (
-              <ListRow key={p.email} icon={p.usedAt ? 'account-check-outline' : 'email-outline'} iconBg={p.usedAt ? pastel.leafSoft : undefined} iconColor={p.usedAt ? pastel.leafText : undefined} title={p.email} subtitle={`${ROLE_LABEL[p.role]}${p.usedAt ? ` · joined ${dateLabel(p.usedAt.slice(0, 10) as never)}` : ' · not joined yet'}`} right={!p.usedAt ? <BigButton compact variant="soft" label="Remove" onPress={() => void delPre(p.email)} /> : undefined} />
+              <ListRow key={p.email} icon={p.usedAt ? 'account-check-outline' : 'email-outline'} iconBg={p.usedAt ? color.successSoft : undefined} iconColor={p.usedAt ? color.success : undefined} title={p.email} subtitle={`${ROLE_LABEL[p.role]}${p.usedAt ? ` · joined ${dateLabel(p.usedAt.slice(0, 10) as never)}` : ' · not joined yet'}`} right={!p.usedAt ? <BigButton compact variant="soft" label="Remove" onPress={() => void delPre(p.email)} /> : undefined} />
             ))}
           </Card>
         </>
@@ -149,7 +150,7 @@ export default function Team() {
               <>
                 <SwitchRow title="Fine-tune what they can do" subtitle="Tick or untick single permissions" value={edit.custom} onChange={(v) => setEdit({ ...edit, custom: v, perms: v ? edit.perms : [...permissionsOf(edit.role)] })} />
                 {edit.custom ? (
-                  <View className="rounded-tile border border-border px-3">
+                  <View className="rounded-tile border border-border px-4">
                     {PERMISSIONS.filter((p) => p !== 'ai.connect').map((p) => (
                       <SwitchRow key={p} title={PERMISSION_LABEL[p]} value={edit.perms.includes(p)} onChange={(v) => setEdit({ ...edit, perms: v ? [...edit.perms, p] : edit.perms.filter((x) => x !== p) })} />
                     ))}
@@ -160,7 +161,7 @@ export default function Team() {
             <BigButton icon="content-save-outline" label="Save" onPress={save} loading={busy} />
             <HoldToConfirm label="Hold to remove from team" holdLabel="Keep holding…" icon="account-remove-outline" onConfirm={remove} />
             <View className="flex-row items-center gap-2">
-              <Icon name="lightning-bolt-outline" size={16} color={pastel.inkMuted} />
+              <Icon name="lightning-bolt-outline" size={16} color={color.inkMuted} />
               <AppText variant="caption" tone="muted" className="flex-1">Removal is instant: their next tap is refused.</AppText>
             </View>
           </>
