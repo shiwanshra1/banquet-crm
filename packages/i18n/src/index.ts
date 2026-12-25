@@ -1,3 +1,5 @@
+export { hindi } from './hindi';
+
 export type Lang = 'en' | 'hi';
 
 const en = {
