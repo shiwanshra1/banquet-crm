@@ -22,6 +22,7 @@ Phase 3 (this code too): setup wizard (outlets, room types, floors), role logins
 approvals inbox, enquiry log + stats, stock per outlet, guest bill with GST invoice, housekeeping, repairs,
 night audit, command centre with charts, forecast & rates, GST and budget reports, Excel in/out,
 registers (handover, petty cash, gate, leave), feedback & menu QR, and a read-only Claude/ChatGPT connector.
+Also: staff QR cards for attendance, CSV file import, printed bills. Handled edge cases: `docs/EDGE_CASES.md`.
 Later: push notifications, web console, iOS — see `docs/BUILD_PLAN.md`.
 
 ---
