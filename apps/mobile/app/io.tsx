@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Linking, Share, View } from 'react-native';
 import { addDays, todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, DateField, Divider, ListRow, Pending, Screen, Segmented, TextField } from '@/components';
+import { AppText, Badge, BigButton, Card, ChipPicker, DateField, Divider, ListRow, Pending, Screen, Segmented, TextField, useToast } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
+import { pickCsv } from '@/lib/pickCsv';
 import { invalidate, useApi } from '@/lib/store';
 import { useSubmit } from '@/lib/useSubmit';
 
@@ -27,22 +28,33 @@ function ImportTab() {
   const [text, setText] = useState('');
   const [res, setRes] = useState<Result | null>(null);
   const { run, busy } = useSubmit();
+  const toast = useToast();
+  const [file, setFile] = useState<string>();
+  const choose = async () => {
+    const f = await pickCsv();
+    if (!f) return;
+    if ('error' in f) return toast({ message: f.error, tone: 'error' });
+    setFile(f.name);
+    setText(f.text);
+    await go(true, f.text);
+  };
   const t = data?.templates.find((x) => x.kind === kind);
-  const go = async (dryRun: boolean) => {
+  const go = async (dryRun: boolean, body = text) => {
     if (!kind) return;
-    const r = await run(() => api.post<Result>(`/v1/io/import/${kind}`, { text, dryRun }), dryRun ? undefined : 'Imported');
+    const r = await run(() => api.post<Result>(`/v1/io/import/${kind}`, { text: body, dryRun, skipBad: !dryRun }), dryRun ? undefined : 'Imported');
     if (r) {
       setRes(r);
       if (!dryRun) {
         invalidate('/v1');
         setText('');
+        setFile(undefined);
       }
     }
   };
   if (!data) return <Pending error={error} onRetry={refresh} shape={['tiles', 'list']} />;
   return (
     <>
-      <ChipPicker label="What are you importing?" options={data.templates.map((x) => ({ value: x.kind, label: x.title }))} value={kind} onChange={(v) => { setKind(v); setRes(null); }} scroll />
+      <ChipPicker label="What are you importing?" options={data.templates.map((x) => ({ value: x.kind, label: x.title }))} value={kind} onChange={(v) => { setKind(v); setRes(null); setText(''); setFile(undefined); }} scroll />
       {t ? (
         <>
           <Card tag="Columns" title="Keep this first row">
@@ -52,8 +64,9 @@ function ImportTab() {
             <AppText variant="caption" tone="muted" className="mt-2">Example row: {t.columns.map((c) => c.example).join(' | ')}</AppText>
             <View className="mt-2"><BigButton compact variant="soft" icon="share-variant" label="Send the template to my email / WhatsApp" onPress={() => void Share.share({ message: t.tsv })} /></View>
           </Card>
-          <TextField label="Paste rows here (from Excel or Google Sheets)" value={text} onChangeText={(v) => { setText(v); setRes(null); }} multiline numberOfLines={8} style={{ minHeight: 160, textAlignVertical: 'top', fontFamily: 'monospace', fontSize: 12 }} placeholder={t.tsv} />
-          <AppText variant="caption" tone="muted">In Excel, select the rows including the heading row, copy, then long-press above and Paste.</AppText>
+          <BigButton icon="file-delimited-outline" label={file ? 'Choose another file' : 'Choose a CSV file'} onPress={choose} loading={busy} testID="pick-csv" />
+          {file ? <AppText weight="medium">{file}</AppText> : null}
+          {!file ? <TextField label="Or paste rows (from Excel or Google Sheets)" value={text} onChangeText={(v) => { setText(v); setRes(null); }} multiline numberOfLines={8} style={{ minHeight: 160, textAlignVertical: 'top', fontFamily: 'monospace', fontSize: 12 }} placeholder={t.tsv} /> : null}
           {res ? (
             <Card tag={res.dryRun ? 'Check' : 'Done'} quiet={!res.errors.length}>
               <AppText weight="bold">{res.dryRun ? `${res.ok ?? 0} of ${res.rows} rows are fine` : `${res.added ?? 0} added`}</AppText>
@@ -61,8 +74,8 @@ function ImportTab() {
               {res.errors.length > 20 ? <AppText variant="caption" tone="danger">…and {res.errors.length - 20} more</AppText> : null}
             </Card>
           ) : null}
-          {res?.dryRun && !res.errors.length && res.ok ? (
-            <BigButton variant="success" icon="database-import-outline" label={`Add ${res.ok} rows`} onPress={() => void go(false)} loading={busy} />
+          {res?.dryRun && res.ok ? (
+            <BigButton variant="success" icon="database-import-outline" label={res.errors.length ? `Add the ${res.ok} good rows` : `Add ${res.ok} rows`} onPress={() => void go(false)} loading={busy} />
           ) : (
             <BigButton icon="check-all" label="Check rows" onPress={() => void go(true)} loading={busy} disabled={text.trim().split('\n').length < 2} disabledReason="Paste the heading row and at least one row" />
           )}
