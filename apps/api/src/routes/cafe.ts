@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { MenuItemInput, OpenOrderInput, OrderLinesInput, PayOrderInput, TableInput, gstBreakup, todayIST, upiLink } from '@atithi/shared';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { IN_LIST, all, audit, first, list, newId, nowIso } from '../lib/db';
+import { IN_LIST, all, audit, first, jsonArr, list, newId, nowIso } from '../lib/db';
 import { ApiError, notFound, parse } from '../lib/errors';
 import { requireOrg, requirePerm, has, inOutlet } from '../middleware/auth';
 import { issueLocation } from '../lib/stock';
@@ -141,7 +141,7 @@ function orderOut(o: Record<string, unknown>, lines: OrderLineRow[]) {
   return {
     id: String(o.id), tableId: (o.table_id as string) ?? undefined, tableName: (o.table_name as string) ?? undefined, status: String(o.status),
     guestName: String(o.guest_name ?? ''), guestPhone: (o.guest_phone as string) ?? undefined, openedAt: String(o.opened_at), closedAt: (o.closed_at as string) ?? undefined,
-    payMethod: (o.pay_method as string) ?? undefined, gstPercent: Number(o.gst_percent), outletId: (o.outlet_id as string) ?? undefined, stayId: (o.stay_id as string) ?? undefined,
+    payMethod: (o.pay_method as string) ?? undefined, pays: o.pays_json ? jsonArr<{ method: string; amountPaise: number }>(o.pays_json) : undefined, gstPercent: Number(o.gst_percent), outletId: (o.outlet_id as string) ?? undefined, stayId: (o.stay_id as string) ?? undefined,
     cancelReason: (o.cancel_reason as string) ?? undefined,
     lines: lines.map((l) => ({ id: l.id, menuItemId: l.menu_item_id, name: l.name, diet: l.diet, qty: l.qty, pricePaise: l.price_paise, note: l.note, kot: l.kot })),
     subtotalPaise: subtotal, discountPaise: discount, gst, totalPaise: subtotal - discount + gst.total,
@@ -198,7 +198,7 @@ cafe.get('/orders', async (c) => {
   const orders = await loadOrders(c.env.DB, c.get('orgId'), rows.map((r) => r.id));
   const money = has(c, 'money.view');
   const byMethod: Record<string, number> = {};
-  for (const o of orders) if (o.status === 'paid' && o.payMethod) byMethod[o.payMethod] = (byMethod[o.payMethod] ?? 0) + o.totalPaise;
+  for (const o of orders) if (o.status === 'paid' && o.payMethod) for (const x of o.pays ?? [{ method: o.payMethod, amountPaise: o.totalPaise }]) byMethod[x.method] = (byMethod[x.method] ?? 0) + x.amountPaise;
   return c.json({ date, orders, ...(money ? { salesPaise: orders.filter((o) => o.status === 'paid').reduce((s, o) => s + o.totalPaise, 0), byMethod } : {}) });
 });
 
@@ -330,15 +330,20 @@ cafe.post('/orders/:id/pay', async (c) => {
   sameBill(o, p.expectedSubtotalPaise);
   const discount = Math.min(p.discountPaise, o.subtotalPaise);
   await checkDiscount(c, o.id, o.subtotalPaise, discount);
+  const due = o.subtotalPaise - discount + gstBreakup(o.subtotalPaise - discount, o.gstPercent).total;
+  const parts = p.split?.filter((x) => x.amountPaise > 0);
+  const sum = parts?.reduce((s, x) => s + x.amountPaise, 0) ?? due;
+  if (sum !== due) throw new ApiError(400, 'split_total', `The parts add up to ₹${sum / 100}, but the bill is ₹${due / 100}.`, { fields: { split: 'Does not add up' } });
+  const method = parts && new Set(parts.map((x) => x.method)).size > 1 ? 'split' : (parts?.[0]?.method ?? p.method);
   const at = nowIso();
   const r = await db.batch([
     ...(await recipeIssues(db, orgId, o, c.get('caller').uid, at)),
     db.prepare("UPDATE order_lines SET kot = 'served' WHERE order_id = ?").bind(o.id),
-    db.prepare("UPDATE orders SET status = 'paid', pay_method = ?, discount_paise = ?, guest_phone = COALESCE(?, guest_phone), closed_at = ? WHERE id = ? AND status = 'open'").bind(p.method, discount, p.guestPhone || null, at, o.id),
+    db.prepare("UPDATE orders SET status = 'paid', pay_method = ?, pays_json = ?, discount_paise = ?, guest_phone = COALESCE(?, guest_phone), closed_at = ? WHERE id = ? AND status = 'open'").bind(method, method === 'split' ? JSON.stringify(parts) : null, discount, p.guestPhone || null, at, o.id),
   ]);
   if (!r[r.length - 1]!.meta.changes) throw new ApiError(409, 'closed', 'This bill was just settled.');
   await db.batch([
-    audit(db, { orgId, uid: c.get('caller').uid, action: 'paid', entity: 'order', entityId: o.id, summary: `Bill of ₹${Math.round((await loadOrder(c, o.id)).totalPaise / 100)} settled${o.tableName ? ` on ${o.tableName}` : ''} by ${p.method}` }),
+    audit(db, { orgId, uid: c.get('caller').uid, action: 'paid', entity: 'order', entityId: o.id, summary: `Bill of ₹${Math.round((await loadOrder(c, o.id)).totalPaise / 100)} settled${o.tableName ? ` on ${o.tableName}` : ''} by ${method === 'split' ? parts!.map((x) => `${x.method} ₹${x.amountPaise / 100}`).join(' + ') : method}` }),
   ]);
   return c.json({ order: await loadOrder(c, o.id) });
 });
