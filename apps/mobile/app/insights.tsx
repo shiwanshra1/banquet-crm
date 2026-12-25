@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { todayIST } from '@atithi/shared';
-import { AppText, AreaChart, Badge, Bar, BarChart, Card, Divider, ErrorBanner, KeyValue, Legend, Loading, PressScale, Screen, Segmented, StatTile } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, AreaChart, Badge, Bar, BarChart, Card, Divider, KeyValue, Legend, Pending, PressScale, Screen, Segmented, StatTile } from '@/components';
+import { chartSeries, color, useTheme } from '@/theme';
 import { useApi } from '@/lib/store';
 import { dateLabel, formatINR, formatINRShort, monthLabel } from '@/lib/format';
 import { EXPENSE_LABEL } from '@/lib/labels3';
@@ -26,9 +26,9 @@ export default function Insights() {
       <Segmented options={[{ value: 'forecast', label: 'Forecast' }, { value: 'trend', label: 'Trend' }, { value: 'gst', label: 'GST' }, { value: 'budget', label: 'Budget' }]} value={tab} onChange={setTab} />
       {tab === 'gst' || tab === 'budget' ? (
         <View className="flex-row items-center justify-between">
-          <PressScale onPress={() => setMonth(shiftMonth(month, -1))} accessibilityRole="button" accessibilityLabel="Previous month" className="px-3 py-2"><AppText weight="bold" tone="primary">‹ Prev</AppText></PressScale>
+          <PressScale onPress={() => setMonth(shiftMonth(month, -1))} accessibilityRole="button" accessibilityLabel="Previous month" className="px-4 py-2"><AppText weight="bold" tone="primary">‹ Prev</AppText></PressScale>
           <AppText variant="title" weight="bold">{monthLabel(Number(month.slice(0, 4)), Number(month.slice(5)))}</AppText>
-          <PressScale onPress={() => month < todayIST().slice(0, 7) && setMonth(shiftMonth(month, 1))} accessibilityRole="button" accessibilityLabel="Next month" className="px-3 py-2"><AppText weight="bold" tone={month < todayIST().slice(0, 7) ? 'primary' : 'subtle'}>Next ›</AppText></PressScale>
+          <PressScale onPress={() => month < todayIST().slice(0, 7) && setMonth(shiftMonth(month, 1))} accessibilityRole="button" accessibilityLabel="Next month" className="px-4 py-2"><AppText weight="bold" tone={month < todayIST().slice(0, 7) ? 'primary' : 'subtle'}>Next ›</AppText></PressScale>
         </View>
       ) : null}
       {tab === 'forecast' ? <ForecastTab /> : tab === 'trend' ? <TrendTab /> : tab === 'gst' ? <GstTab month={month} /> : <BudgetTab month={month} />}
@@ -37,20 +37,21 @@ export default function Insights() {
 }
 
 function ForecastTab() {
+  useTheme();
   const { data, error, refresh } = useApi<Forecast>('/v1/command/forecast');
   const [open, setOpen] = useState<string | null>(null);
-  if (!data) return error ? <ErrorBanner error={error} onRetry={refresh} /> : <Loading />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['chart', 'list']} />;
   const n = data.nights;
   return (
     <>
       <Card tag="Next 14 nights" title="Expected occupancy">
         <AreaChart
           labels={n.map((x) => String(Number(x.date.slice(8))))}
-          series={[{ name: 'Expected', values: n.map((x) => x.occupancyPct), color: pastel.blue }, { name: 'Booked now', values: n.map((x) => (x.rooms ? Math.round((x.booked / x.rooms) * 100) : 0)), color: pastel.leaf }]}
+          series={[{ name: 'Expected', values: n.map((x) => x.occupancyPct), color: color.action }, { name: 'Booked now', values: n.map((x) => (x.rooms ? Math.round((x.booked / x.rooms) * 100) : 0)), color: color.successFill }]}
           format={(v) => `${v}%`}
           estimateFrom={0}
         />
-        <View className="mt-2"><Legend items={[{ label: 'Expected (estimate)', color: pastel.blue }, { label: 'Already booked', color: pastel.leaf }]} /></View>
+        <View className="mt-2"><Legend items={[{ label: 'Expected (estimate)', color: color.action }, { label: 'Already booked', color: color.successFill }]} /></View>
         <AppText variant="tag" tone="muted" className="mt-2">{data.historyNights >= 60 ? `Based on ${data.historyNights} past nights and what is booked.` : 'Not much history yet — the estimate gets better as you use the app.'} Not a promise.</AppText>
       </Card>
       <Card tag="Suggested rates" title="Tap a night to see why">
@@ -78,25 +79,26 @@ function ForecastTab() {
 }
 
 function TrendTab() {
+  useTheme();
   const [days, setDays] = useState<'30' | '90'>('30');
   const { data, error, refresh } = useApi<Daily>(`/v1/command/daily?days=${days}`);
-  if (!data) return error ? <ErrorBanner error={error} onRetry={refresh} /> : <Loading />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['chart', 'list']} />;
   const s = data.series;
   const tot = (d: Daily['series'][number]) => d.roomsPaise + d.fnbPaise + d.banquetPaise;
   const sum = s.reduce((a, d) => a + tot(d), 0);
   return (
     <>
       <Segmented options={[{ value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} value={days} onChange={setDays} />
-      <View className="flex-row gap-3">
+      <View className="flex-row gap-2">
         <StatTile icon="cash-multiple" tone="green" label={`Revenue, ${days} days`} value={formatINRShort(sum)} sub={`about ${formatINRShort(Math.round(sum / Math.max(1, s.length)))} a day`} />
         <StatTile icon="bed" label="Room nights sold" value={String(s.reduce((a, d) => a + d.roomsSold, 0))} />
       </View>
       <Card tag="Revenue by day">
-        <AreaChart labels={s.map((d) => String(Number(d.date.slice(8))))} series={[{ name: 'Total', values: s.map(tot), color: pastel.blue }, { name: 'Rooms', values: s.map((d) => d.roomsPaise), color: pastel.leaf }]} format={formatINRShort} />
+        <AreaChart labels={s.map((d) => String(Number(d.date.slice(8))))} series={[{ name: 'Total', values: s.map(tot), color: color.action }, { name: 'Rooms', values: s.map((d) => d.roomsPaise), color: color.successFill }]} format={formatINRShort} />
       </Card>
       <Card tag="By stream">
-        <BarChart labels={s.map((d) => String(Number(d.date.slice(8))))} stacks={[{ name: 'Rooms', values: s.map((d) => d.roomsPaise), color: pastel.blue }, { name: 'Food', values: s.map((d) => d.fnbPaise), color: pastel.leaf }, { name: 'Banquet', values: s.map((d) => d.banquetPaise), color: '#F4A261' }]} format={formatINRShort} highlightLast={false} />
-        <View className="mt-2"><Legend items={[{ label: 'Rooms', color: pastel.blue }, { label: 'Food & drink', color: pastel.leaf }, { label: 'Banquet', color: '#F4A261' }]} /></View>
+        <BarChart labels={s.map((d) => String(Number(d.date.slice(8))))} stacks={[{ name: 'Rooms', values: s.map((d) => d.roomsPaise), color: color.action }, { name: 'Food', values: s.map((d) => d.fnbPaise), color: color.successFill }, { name: 'Banquet', values: s.map((d) => d.banquetPaise), color: chartSeries()[2]! }]} format={formatINRShort} highlightLast={false} />
+        <View className="mt-2"><Legend items={[{ label: 'Rooms', color: color.action }, { label: 'Food & drink', color: color.successFill }, { label: 'Banquet', color: chartSeries()[2]! }]} /></View>
       </Card>
     </>
   );
@@ -104,10 +106,10 @@ function TrendTab() {
 
 function GstTab({ month }: { month: string }) {
   const { data, error, refresh } = useApi<Gst>(`/v1/command/gst?month=${month}`);
-  if (!data) return error ? <ErrorBanner error={error} onRetry={refresh} /> : <Loading />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['chart', 'list']} />;
   return (
     <>
-      <View className="flex-row gap-3">
+      <View className="flex-row gap-2">
         <StatTile icon="receipt-text-outline" label="Taxable sales" value={formatINRShort(data.totals.taxablePaise)} />
         <StatTile icon="bank-outline" tone="peach" label="GST collected" value={formatINRShort(data.totals.gstPaise)} sub={`CGST ${formatINRShort(data.totals.cgstPaise)} · SGST ${formatINRShort(data.totals.sgstPaise)}`} />
       </View>
@@ -125,15 +127,16 @@ function GstTab({ month }: { month: string }) {
 }
 
 function BudgetTab({ month }: { month: string }) {
+  useTheme();
   const { data, error, refresh } = useApi<Budget>(`/v1/command/budget?month=${month}`);
-  if (!data) return error ? <ErrorBanner error={error} onRetry={refresh} /> : <Loading />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['chart', 'list']} />;
   const r = data.revenue;
   const spent = data.spending.reduce((s, x) => s + x.paise, 0);
   return (
     <>
       <Card tag="Revenue" title={`${formatINR(r.actualPaise)}${r.targetPaise ? ` of ${formatINR(r.targetPaise)}` : ''}`}>
-        {r.targetPaise ? <Bar label="Against target" value={r.actualPaise} max={r.targetPaise} right={`${Math.round((r.actualPaise / r.targetPaise) * 100)}%`} tint={r.actualPaise >= r.targetPaise ? pastel.leaf : pastel.blue} /> : <AppText tone="muted">Set a monthly target in Setup → Property details.</AppText>}
-        <View className="mt-3 gap-1">
+        {r.targetPaise ? <Bar label="Against target" value={r.actualPaise} max={r.targetPaise} right={`${Math.round((r.actualPaise / r.targetPaise) * 100)}%`} tint={r.actualPaise >= r.targetPaise ? color.successFill : color.action} /> : <AppText tone="muted">Set a monthly target in Set up property.</AppText>}
+        <View className="mt-2 gap-1">
           <KeyValue k="Rooms" v={formatINR(r.byStream.rooms)} />
           <KeyValue k="Food & drink" v={formatINR(r.byStream.fnb)} />
           <KeyValue k="Banquet" v={formatINR(r.byStream.banquet)} />
@@ -141,13 +144,13 @@ function BudgetTab({ month }: { month: string }) {
       </Card>
       {data.outlets.length ? (
         <Card tag="Outlets vs target">
-          <View className="gap-3">
-            {data.outlets.map((o) => <Bar key={o.id} label={o.name} value={o.actualPaise} max={Math.max(o.targetPaise, o.actualPaise, 1)} right={o.targetPaise ? `${formatINRShort(o.actualPaise)} / ${formatINRShort(o.targetPaise)}` : formatINRShort(o.actualPaise)} tint={o.targetPaise && o.actualPaise >= o.targetPaise ? pastel.leaf : pastel.blue} />)}
+          <View className="gap-2">
+            {data.outlets.map((o) => <Bar key={o.id} label={o.name} value={o.actualPaise} max={Math.max(o.targetPaise, o.actualPaise, 1)} right={o.targetPaise ? `${formatINRShort(o.actualPaise)} / ${formatINRShort(o.targetPaise)}` : formatINRShort(o.actualPaise)} tint={o.targetPaise && o.actualPaise >= o.targetPaise ? color.successFill : color.action} />)}
           </View>
         </Card>
       ) : null}
       <Card tag="Spending (approved expenses)" title={formatINR(spent)}>
-        <View className="gap-3">
+        <View className="gap-2">
           {data.spending.length ? data.spending.map((x) => <Bar key={x.category} label={EXPENSE_LABEL[x.category] ?? x.category} value={x.paise} max={Math.max(1, ...data.spending.map((y) => y.paise))} right={formatINR(x.paise)} tint="#F4A261" />) : <AppText tone="muted">No expenses this month.</AppText>}
         </View>
       </Card>
