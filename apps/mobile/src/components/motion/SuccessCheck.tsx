@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
 import Animated, { Easing, useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { color, motion } from '@/theme';
+import { color, motion, useTheme } from '@/theme';
 
 const ACircle = Animated.createAnimatedComponent(Circle);
 const APath = Animated.createAnimatedComponent(Path);
 
 /** Success: first the circle draws, then the tick. */
 export function SuccessCheck({ size = 24, tint = color.onPrimary, play = true }: { size?: number; tint?: string; play?: boolean }) {
+  useTheme();
   const r = 10;
   const circ = 2 * Math.PI * r;
   const tick = 15;
