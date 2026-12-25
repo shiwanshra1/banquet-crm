@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { todayIST } from '@atithi/shared';
-import { AppText, BigButton, Card, KeyValue, Loading, Screen, Segmented } from '@/components';
+import { AppText, BigButton, Card, KeyValue, Pending, Screen, Segmented } from '@/components';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/store';
 import { formatINR, monthLabel } from '@/lib/format';
@@ -20,7 +20,7 @@ const shift = (ym: string, d: number) => {
 export default function Payroll() {
   const thisMonth = todayIST().slice(0, 7);
   const [month, setMonth] = useState(shift(thisMonth, 0));
-  const { data } = useApi<{ month: string; workDays: number; rows: PayrollRow[]; totalPaise: number }>(`/v1/hr/payroll?month=${month}`);
+  const { data, error, refresh } = useApi<{ month: string; workDays: number; rows: PayrollRow[]; totalPaise: number }>(`/v1/hr/payroll?month=${month}`);
   const { run, busy } = useSubmit();
   const exportCsv = async () => {
     const r = await run(() => api.get<{ csv: string }>(`/v1/hr/payroll?month=${month}&format=csv`));
@@ -30,9 +30,9 @@ export default function Payroll() {
   return (
     <Screen title="Payroll" footer={<BigButton icon="file-delimited-outline" label="Share as CSV (Excel)" onPress={exportCsv} loading={busy} />}>
       <Segmented options={opts} value={month} onChange={setMonth} />
-      {!data ? <Loading /> : (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['stats', 'list']} /> : (
         <>
-          <Card green>
+          <Card quiet>
             <AppText variant="tag" tone="muted" caps>Total to pay</AppText>
             <AppText variant="display" weight="bold">{formatINR(data.totalPaise)}</AppText>
             <AppText variant="caption" tone="muted">Monthly salaries are counted over {data.workDays} working days. Half day = ½.</AppText>
