@@ -49,7 +49,7 @@ export default function Hr() {
   return (
     <Screen title="Staff & attendance" onRefresh={refresh} refreshing={refreshing}>
       <View className="flex-row gap-2">
-        <IconTile icon="cellphone-key" label="Attendance code" onPress={() => router.push('/hr/kiosk')} />
+        <IconTile icon="cellphone-key" label="Scan or show code" onPress={() => router.push('/hr/kiosk')} />
         <IconTile icon="account-multiple-outline" label="Staff" onPress={() => router.push('/hr/staff')} />
         <IconTile icon="calendar-clock" label="Shifts" onPress={() => router.push('/hr/shifts')} />
         <IconTile icon="cash-multiple" label="Payroll" onPress={() => router.push('/hr/payroll')} />
@@ -65,9 +65,10 @@ export default function Hr() {
               <View className="flex-1">
                 <AppText weight="medium">{r.name}</AppText>
                 <AppText variant="caption" tone="muted">
-                  {r.title || 'Staff'}{r.checkInAt ? ` · in ${hhmm(r.checkInAt)}${r.checkOutAt ? ` · out ${hhmm(r.checkOutAt)}` : ''}` : ''}
+                  {r.title || 'Staff'}{r.checkInAt ? ` · in ${hhmm(r.checkInAt)}${r.checkOutAt ? ` · out ${hhmm(r.checkOutAt)}` : ''}` : ''}{r.breakMinutes ? ` · break ${Math.round(r.breakMinutes / 6) / 10} h` : ''}
                 </AppText>
               </View>
+              {r.lateMinutes ? <Badge tone="peach" label={`${r.lateMinutes} min late`} /> : null}
               {r.status ? <Badge tone={ST[r.status].tone} label={ST[r.status].label} /> : <Badge tone="grey" label="Not marked" />}
             </PressScale>
           ))}
