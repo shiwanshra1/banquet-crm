@@ -3,8 +3,8 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { OUTLET_TYPES, STOCK_OUTLETS } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, Divider, Icon, ListRow, Loading, PressScale, Ring, Screen, Sheet, SwitchRow, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, Divider, Icon, ListRow, Pending, PressScale, Ring, Screen, Sheet, SwitchRow, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { formatINR, paiseToInput, rupeesToPaise } from '@/lib/format';
@@ -29,7 +29,8 @@ type NewOutlet = { name: string; type: string; share: boolean; target: string };
 
 /** First-run setup: a checklist the owner can do in any order; each step opens its own sheet. */
 export default function Setup() {
-  const { data, refresh, refreshing } = useApi<OrgFull>('/v1/org');
+  useTheme();
+  const { data, refresh, refreshing, error } = useApi<OrgFull>('/v1/org');
   const { data: ol } = useApi<{ outlets: Outlet[] }>('/v1/org/outlets');
   const { data: rt } = useApi<{ roomTypes: RoomType[] }>('/v1/hotel/room-types');
   const { run, busy, fields } = useSubmit();
@@ -108,11 +109,11 @@ export default function Setup() {
     }
   };
 
-  if (!data) return <Screen title="Set up your property"><Loading /></Screen>;
+  if (!data) return <Screen title="Set up your property"><Pending error={error} onRetry={refresh} shape={['hero', 'list']} /></Screen>;
   const done = new Map(data.setup.steps.map((s) => [s.step, s.done]));
   return (
     <Screen title="Set up your property" subtitle="Do the steps in any order" onRefresh={refresh} refreshing={refreshing}>
-      <Card green>
+      <Card quiet>
         <View className="flex-row items-center gap-4">
           <Ring pct={data.setup.pct} size={72} label="set up" />
           <View className="flex-1">
@@ -127,7 +128,7 @@ export default function Setup() {
           return (
             <Animated.View key={s.step} entering={FadeInDown.delay(i * 40).duration(300)}>
               {i ? <Divider /> : null}
-              <ListRow icon={ok ? 'check-circle' : s.icon} iconBg={ok ? pastel.leafSoft : undefined} iconColor={ok ? pastel.leafText : undefined} title={`${i + 1}. ${s.title}`} subtitle={s.sub} onPress={() => openStep(s.step)} />
+              <ListRow icon={ok ? 'check-circle' : s.icon} iconBg={ok ? color.successSoft : undefined} iconColor={ok ? color.success : undefined} title={`${i + 1}. ${s.title}`} subtitle={s.sub} onPress={() => openStep(s.step)} />
             </Animated.View>
           );
         })}
@@ -145,29 +146,29 @@ export default function Setup() {
           <>
             <TextField label="Legal name (on bills)" value={p.legalName} onChangeText={(v) => setP({ ...p, legalName: v })} />
             <TextField label="Address" value={p.address} onChangeText={(v) => setP({ ...p, address: v })} multiline />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="State" value={p.state} onChangeText={(v) => setP({ ...p, state: v })} /></View>
               <View className="flex-1"><TextField label="PIN code" value={p.pincode} onChangeText={(v) => setP({ ...p, pincode: v })} keyboardType="number-pad" maxLength={6} error={fields.pincode} /></View>
             </View>
             <TextField label="Billing email" value={p.email} onChangeText={(v) => setP({ ...p, email: v })} keyboardType="email-address" autoCapitalize="none" error={fields.email} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Check-in time" value={p.checkInTime} onChangeText={(v) => setP({ ...p, checkInTime: v })} placeholder="12:00" error={fields.checkInTime} /></View>
               <View className="flex-1"><TextField label="Check-out time" value={p.checkOutTime} onChangeText={(v) => setP({ ...p, checkOutTime: v })} placeholder="11:00" error={fields.checkOutTime} /></View>
             </View>
             <AppText variant="label" weight="bold" className="mt-2">Room GST</AppText>
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Up to ₹ / night" prefix="₹" value={p.gstThreshold} onChangeText={(v) => setP({ ...p, gstThreshold: v })} keyboardType="decimal-pad" /></View>
               <View className="flex-1"><TextField label="GST %" value={p.gstLow} onChangeText={(v) => setP({ ...p, gstLow: v })} keyboardType="decimal-pad" /></View>
               <View className="flex-1"><TextField label="Above: GST %" value={p.gstHigh} onChangeText={(v) => setP({ ...p, gstHigh: v })} keyboardType="decimal-pad" /></View>
             </View>
             <AppText variant="label" weight="bold" className="mt-2">Meal plan price per guest per night</AppText>
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Breakfast (CP)" prefix="₹" value={p.cp} onChangeText={(v) => setP({ ...p, cp: v })} keyboardType="decimal-pad" /></View>
               <View className="flex-1"><TextField label="+1 meal (MAP)" prefix="₹" value={p.map} onChangeText={(v) => setP({ ...p, map: v })} keyboardType="decimal-pad" /></View>
               <View className="flex-1"><TextField label="All (AP)" prefix="₹" value={p.ap} onChangeText={(v) => setP({ ...p, ap: v })} keyboardType="decimal-pad" /></View>
             </View>
             <AppText variant="label" weight="bold" className="mt-2">Limits & targets</AppText>
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Discount without asking" value={p.discountLimitPct} onChangeText={(v) => setP({ ...p, discountLimitPct: v })} keyboardType="decimal-pad" hint="% — above this needs your approval" /></View>
               <View className="flex-1"><TextField label="Petty cash without asking" prefix="₹" value={p.pettyCash} onChangeText={(v) => setP({ ...p, pettyCash: v })} keyboardType="decimal-pad" /></View>
             </View>
@@ -181,17 +182,17 @@ export default function Setup() {
       <Sheet visible={sheet === 'outlets'} onClose={() => setSheet(null)} title="Add outlets">
         <AppText variant="caption" tone="muted">Each outlet gets its own sales and target. Turn on “shares kitchen & store” when it uses another outlet's kitchen and stock (e.g. room service using the restaurant's kitchen).</AppText>
         {outs.map((o, i) => (
-          <View key={i} className="gap-2 rounded-tile border border-border p-3">
+          <View key={i} className="gap-2 rounded-tile border border-border p-4">
             <ChipPicker options={OUTLET_TYPES.map((t) => ({ value: t, label: OUTLET_LABEL[t] ?? t }))} value={o.type} onChange={(v) => setOuts(outs.map((x, k) => (k === i ? { ...x, type: v, name: x.name || OUTLET_LABEL[v] || '' } : x)))} scroll />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Name" value={o.name} onChangeText={(v) => setOuts(outs.map((x, k) => (k === i ? { ...x, name: v } : x)))} placeholder="Rooftop Cafe" /></View>
               <View className="flex-1"><TextField label="Monthly target" prefix="₹" value={o.target} onChangeText={(v) => setOuts(outs.map((x, k) => (k === i ? { ...x, target: v } : x)))} keyboardType="decimal-pad" /></View>
             </View>
             <SwitchRow title="Shares kitchen & store" subtitle={o.share ? `Uses ${kitchenOf(o.type)?.name ?? 'the first kitchen in this list'}` : 'Has its own kitchen and stock'} value={o.share} onChange={(v) => setOuts(outs.map((x, k) => (k === i ? { ...x, share: v } : x)))} />
           </View>
         ))}
-        <PressScale onPress={() => setOuts([...outs, { name: '', type: 'cafe', share: false, target: '' }])} accessibilityRole="button" className="flex-row items-center justify-center gap-2 py-3">
-          <Icon name="plus" size={20} color={pastel.blueText} />
+        <PressScale onPress={() => setOuts([...outs, { name: '', type: 'cafe', share: false, target: '' }])} accessibilityRole="button" className="flex-row items-center justify-center gap-2 py-2">
+          <Icon name="plus" size={20} color={color.primary} />
           <AppText weight="bold" tone="primary">Another outlet</AppText>
         </PressScale>
         <BigButton icon="content-save-outline" label="Save outlets" onPress={saveOutlets} loading={busy} disabled={!outs.some((o) => o.name.trim().length >= 2)} disabledReason="Give at least one a name" />
@@ -200,15 +201,15 @@ export default function Setup() {
       <Sheet visible={sheet === 'room_types'} onClose={() => setSheet(null)} title="Room types & rates">
         {rt?.roomTypes.map((t) => <ListRow key={t.id} icon="bed-king-outline" title={`${t.name} · ${formatINR(t.baseRatePaise)}`} subtitle={`${t.beds}${t.weekendRatePaise ? ` · weekend ${formatINR(t.weekendRatePaise)}` : ''} · ${t.rooms} rooms`} />)}
         <Divider />
-        <View className="flex-row gap-3">
+        <View className="flex-row gap-2">
           <View className="flex-1"><TextField label="Type name" value={type.name} onChangeText={(v) => setType({ ...type, name: v })} placeholder="Deluxe" error={fields.name} /></View>
           <View className="flex-1"><TextField label="Beds" value={type.beds} onChangeText={(v) => setType({ ...type, beds: v })} /></View>
         </View>
-        <View className="flex-row gap-3">
+        <View className="flex-row gap-2">
           <View className="flex-1"><TextField label="Rate / night" prefix="₹" value={type.base} onChangeText={(v) => setType({ ...type, base: v })} keyboardType="decimal-pad" error={fields.baseRatePaise} /></View>
           <View className="flex-1"><TextField label="Fri & Sat rate" prefix="₹" value={type.weekend} onChangeText={(v) => setType({ ...type, weekend: v })} keyboardType="decimal-pad" /></View>
         </View>
-        <View className="flex-row gap-3">
+        <View className="flex-row gap-2">
           <View className="flex-1"><TextField label="Extra bed" prefix="₹" value={type.extraBed} onChangeText={(v) => setType({ ...type, extraBed: v })} keyboardType="decimal-pad" /></View>
           <View className="flex-1"><TextField label="Max adults" value={type.maxAdults} onChangeText={(v) => setType({ ...type, maxAdults: v })} keyboardType="number-pad" /></View>
         </View>
@@ -221,14 +222,14 @@ export default function Setup() {
           <BigButton icon="bed-king-outline" label="Add a room type first" onPress={() => openStep('room_types')} />
         ) : (
           <>
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="First floor no." value={plan.fromFloor} onChangeText={(v) => setPlan({ ...plan, fromFloor: v })} keyboardType="number-pad" hint="0 = ground" /></View>
               <View className="flex-1"><TextField label="How many floors" value={plan.floors} onChangeText={(v) => setPlan({ ...plan, floors: v })} keyboardType="number-pad" /></View>
               <View className="flex-1"><TextField label="Rooms per floor" value={plan.perFloor} onChangeText={(v) => setPlan({ ...plan, perFloor: v })} keyboardType="number-pad" /></View>
             </View>
             <ChipPicker label="Room type (change single rooms later)" options={rt.roomTypes.map((t) => ({ value: t.id, label: t.name }))} value={plan.typeId} onChange={(v) => setPlan({ ...plan, typeId: v })} scroll />
             {preview ? (
-              <View className="rounded-tile bg-primary-soft p-3">
+              <View className="rounded-tile bg-primary-soft p-4">
                 <AppText weight="bold">{nFloors * per} rooms</AppText>
                 <AppText variant="caption" tone="muted">Numbers {preview}. Rooms that already exist are skipped.</AppText>
               </View>
