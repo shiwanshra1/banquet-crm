@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import {
   DecideJoinInput, InviteInput, JoinInput, JoinRequestInput, MemberUpdate, OrgInput, OutletInput, OutletUpdate, PERMISSIONS, PreapproveInput, ProfileInput,
-  SETUP_STEPS, SetupStepInput, SpaceBase, SpaceInput, canAssignRole, effectivePermissions, type Role,
+  SETUP_STEPS, SetupStepInput, SpaceBase, SpaceInput, canAssignRole, effectivePermissions, todayIST, type Role,
 } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, audit, first, inviteCode, jsonArr, newId, nowIso, setClause } from '../lib/db';
@@ -39,9 +39,11 @@ orgsOpen.post('/join', async (c) => {
   const already = await first(c.env.DB, 'SELECT 1 AS x FROM members WHERE org_id = ? AND uid = ?', inv.org_id, uid);
   if (already) throw new ApiError(409, 'already_member', 'You are already part of this property.');
   const at = nowIso();
+  // Claim the code first, so two people with the same code cannot both get in.
+  const claim = await c.env.DB.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL').bind(uid, at, code).run();
+  if (!claim.meta.changes) throw new ApiError(404, 'bad_code', 'This code was just used by someone else. Ask your manager for a new one.');
   await c.env.DB.batch([
-    c.env.DB.prepare('INSERT INTO members (org_id, uid, role, created_at) VALUES (?, ?, ?, ?)').bind(inv.org_id, uid, inv.role, at),
-    c.env.DB.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').bind(uid, at, code),
+    c.env.DB.prepare('INSERT INTO members (org_id, uid, role, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(org_id, uid) DO NOTHING').bind(inv.org_id, uid, inv.role, at),
     audit(c.env.DB, { orgId: inv.org_id, uid, action: 'join', entity: 'member', entityId: uid }),
   ]);
   return c.json({ orgId: inv.org_id, role: inv.role });
@@ -173,6 +175,11 @@ org.patch('/members/:uid', requirePerm('org.manage'), async (c) => {
     const owners = await first<{ n: number }>(c.env.DB, "SELECT COUNT(*) AS n FROM members WHERE org_id = ? AND role = 'owner' AND uid != ?", c.get('orgId'), target);
     if (!owners?.n) throw new ApiError(409, 'last_owner', 'A property needs at least one owner.');
   }
+  if (target === c.get('caller').uid && me !== 'owner') throw new ApiError(403, 'forbidden', 'Someone else has to change your own access.');
+  const extra = (u.perms ?? []).filter((p) => (PERMISSIONS as readonly string[]).includes(p) && !(c.get('perms') as string[]).includes(p));
+  if (extra.length) throw new ApiError(403, 'forbidden', 'You can only give access that you have yourself.');
+  // A new role starts with that role's own access; old hand-picked permissions must not stay behind.
+  if (u.role && u.role !== cur.role && u.perms === undefined) u.perms = null;
   const perms = u.perms === undefined ? undefined : u.perms === null ? null : JSON.stringify(u.perms.filter((p) => (PERMISSIONS as readonly string[]).includes(p)));
   const outlets = u.outlets === undefined ? undefined : u.outlets === null || !u.outlets.length ? null : JSON.stringify(u.outlets);
   const parts: [string, unknown][] = [];
@@ -199,6 +206,7 @@ org.delete('/members/:uid', requirePerm('org.manage'), async (c) => {
   if (!owners?.n) throw new ApiError(409, 'last_owner', 'A property needs at least one owner.');
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM members WHERE org_id = ? AND uid = ?').bind(c.get('orgId'), target),
+    c.env.DB.prepare('UPDATE staff SET uid = NULL WHERE org_id = ? AND uid = ?').bind(c.get('orgId'), target),
     audit(c.env.DB, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'member_remove', entity: 'member', entityId: target, summary: 'Removed a team member' }),
   ]);
   return c.json({ ok: true });
@@ -245,10 +253,11 @@ org.post('/join-requests/:id/decide', requirePerm('approvals.manage'), async (c)
   }
   const role = (d.role ?? r.requested_role) as Role;
   if (role === 'owner' || !canAssignRole(c.get('role'), role)) throw new ApiError(403, 'forbidden', 'Only the owner can make managers.');
+  if (d.perms?.some((p) => !(c.get('perms') as string[]).includes(p))) throw new ApiError(403, 'forbidden', 'You can only give access that you have yourself.');
   const perms = d.perms ? JSON.stringify(d.perms) : null;
   const outlets = d.outlets?.length ? JSON.stringify(d.outlets) : null;
   await db.batch([
-    db.prepare('INSERT INTO members (org_id, uid, role, created_at, perms_json, outlets_json, department) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(org_id, uid) DO UPDATE SET role = excluded.role').bind(c.get('orgId'), r.uid, role, at, perms, outlets, d.department ?? r.department),
+    db.prepare('INSERT INTO members (org_id, uid, role, created_at, perms_json, outlets_json, department) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(org_id, uid) DO NOTHING').bind(c.get('orgId'), r.uid, role, at, perms, outlets, d.department ?? r.department),
     db.prepare("UPDATE join_requests SET status = 'approved', decided_by = ?, decided_at = ? WHERE id = ?").bind(by, at, r.id),
     audit(db, { orgId: c.get('orgId'), uid: by, action: 'join_approved', entity: 'member', entityId: r.uid, summary: `Approved ${r.name ?? 'a new member'} as ${role}` }),
   ]);
@@ -283,6 +292,7 @@ org.post('/outlets', requirePerm('org.manage'), async (c) => {
   const body = (await c.req.json()) as { outlets?: unknown };
   const list = Array.isArray(body?.outlets) ? body.outlets.map((o) => parse(OutletInput, o)) : [parse(OutletInput, body)];
   const db = c.env.DB;
+  for (const o of list) if (o.sharesWith && !o.sharesWith.startsWith('#') && !(await first(db, 'SELECT 1 AS x FROM outlets WHERE id = ? AND org_id = ?', o.sharesWith, c.get('orgId')))) throw notFound('Outlet');
   const ids = list.map(() => newId('ol'));
   // "Shares with" may point at an outlet created in the same request, by its position ("#0").
   const resolve = (v: string | null | undefined) => (v && /^#\d+$/.test(v) ? ids[Number(v.slice(1))] ?? null : v ?? null);
@@ -295,7 +305,17 @@ org.post('/outlets', requirePerm('org.manage'), async (c) => {
 
 org.patch('/outlets/:id', requirePerm('org.manage'), async (c) => {
   const u = parsePatch(OutletUpdate, await c.req.json());
-  if (u.sharesWith === c.req.param('id')) throw new ApiError(400, 'invalid', 'An outlet cannot share stock with itself.');
+  // Follow the chain of shared stores: it must stay inside this property and never come back round.
+  for (let at: string | null | undefined = u.sharesWith, hops = 0; at; hops++) {
+    if (at === c.req.param('id') || hops > 10) throw new ApiError(400, 'invalid', 'These outlets would share stock in a circle. Pick another store.', { fields: { sharesWith: 'Goes in a circle' } });
+    const next: { shares_with: string | null } | null = await first<{ shares_with: string | null }>(c.env.DB, 'SELECT shares_with FROM outlets WHERE id = ? AND org_id = ?', at, c.get('orgId'));
+    if (!next) throw notFound('Outlet');
+    at = next.shares_with;
+  }
+  if (u.active === false) {
+    const open = await first<{ n: number }>(c.env.DB, "SELECT COUNT(*) AS n FROM orders o JOIN cafe_tables t ON t.id = o.table_id WHERE o.org_id = ? AND t.outlet_id = ? AND o.status = 'open'", c.get('orgId'), c.req.param('id'));
+    if (open?.n) throw new ApiError(409, 'open_bills', `This outlet still has ${open.n} open bill${open.n > 1 ? 's' : ''}. Close them first.`);
+  }
   const sc = setClause({ name: u.name, type: u.type, shares_with: u.sharesWith, monthly_target_paise: u.monthlyTargetPaise, active: u.active === undefined ? undefined : u.active ? 1 : 0 });
   if (!sc) return c.json({ ok: true });
   const r = await c.env.DB.prepare(`UPDATE outlets SET ${sc.sql} WHERE id = ? AND org_id = ?`).bind(...sc.args, c.req.param('id'), c.get('orgId')).run();
@@ -338,6 +358,13 @@ org.post('/spaces', requirePerm('org.manage'), async (c) => {
 
 org.patch('/spaces/:id', requirePerm('org.manage'), async (c) => {
   const s = parsePatch(SpaceBase.partial().extend({ active: z.boolean().optional() }), await c.req.json());
+  if (s.active === false) {
+    const next = await first<{ n: number; d: string }>(c.env.DB, "SELECT COUNT(*) AS n, MIN(date) AS d FROM bookings WHERE org_id = ? AND space_id = ? AND date >= ? AND status IN ('hold', 'confirmed')", c.get('orgId'), c.req.param('id'), todayIST());
+    if (next?.n) throw new ApiError(409, 'has_bookings', `This hall has ${next.n} coming event${next.n > 1 ? 's' : ''}, the first on ${next.d}. Move or cancel them first.`);
+  }
+  const cur = await first<{ capacity_min: number; capacity_max: number }>(c.env.DB, 'SELECT capacity_min, capacity_max FROM spaces WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
+  if (!cur) throw notFound('Space');
+  if ((s.capacityMin ?? cur.capacity_min) > (s.capacityMax ?? cur.capacity_max)) throw new ApiError(400, 'invalid', 'The smallest group cannot be bigger than the largest.', { fields: { capacityMin: 'Bigger than the largest' } });
   const cols: Record<string, unknown> = { name: s.name, type: s.type, capacity_min: s.capacityMin, capacity_max: s.capacityMax, base_plate_paise: s.basePlatePaise, rent_paise: s.rentPaise, active: s.active === undefined ? undefined : s.active ? 1 : 0 };
   const set = Object.entries(cols).filter(([, v]) => v !== undefined);
   if (!set.length) return c.json({ ok: true });
