@@ -7,6 +7,7 @@ import type { AppEnv } from '../env';
 import { all, audit, first, newId, nowIso, randomToken, sha256 } from '../lib/db';
 import { ApiError, parse } from '../lib/errors';
 import { has, requireOrg } from '../middleware/auth';
+import { payrollFor, payrollTable } from './hr';
 
 /**
  * Excel in and out without any paid service or file upload:
@@ -180,7 +181,7 @@ io.get('/export/kinds', (c) => c.json({ kinds: Object.entries(EXPORTS).filter(([
 
 /** A one-time link valid for 10 minutes; the app opens it and the phone saves the CSV. */
 io.post('/export/token', async (c) => {
-  const b = parse(z.object({ kind: z.string(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), month: z.string().regex(/^\d{4}-\d{2}$/).optional() }), await c.req.json());
+  const b = parse(z.object({ kind: z.string(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }), await c.req.json());
   const e = EXPORTS[b.kind];
   if (!e) throw new ApiError(404, 'not_found', 'Unknown export.');
   if (!has(c, e.perm)) throw new ApiError(403, 'forbidden', 'Your role cannot do this.');
@@ -246,12 +247,7 @@ export async function buildExport(db: D1Database, orgId: string, kind: string, p
     }
     case 'payroll': {
       const month = p.month ?? todayIST().slice(0, 7);
-      const { from: f, to: t } = monthRange(month);
-      const r = await all<Record<string, unknown>>(db, `SELECT s.name, s.title, s.pay_type, s.rate_paise,
-          (SELECT COUNT(*) FROM attendance a WHERE a.staff_id = s.id AND a.date BETWEEN ? AND ? AND a.status IN ('present', 'late')) AS present,
-          (SELECT COALESCE(SUM(amount_paise), 0) FROM salary_advances v WHERE v.staff_id = s.id AND v.deduct_month = ? AND v.status = 'approved') AS advance
-        FROM staff s WHERE s.org_id = ? AND s.active = 1 ORDER BY s.name`, f, t, month, orgId);
-      return [['Month', 'Name', 'Job', 'Pay type', 'Rate (Rs)', 'Days present', 'Advance to cut (Rs)'], ...r.map((s) => [month, String(s.name), String(s.title), String(s.pay_type), rupees(s.rate_paise), String(s.present), rupees(s.advance)])];
+      return payrollTable((await payrollFor(db, orgId, month)).rows).map((r) => r.map(String));
     }
     case 'gst': {
       const month = p.month ?? todayIST().slice(0, 7);
@@ -260,7 +256,7 @@ export async function buildExport(db: D1Database, orgId: string, kind: string, p
       return [['Invoice', 'Date', 'Guest', 'Company', 'Company GSTIN', 'Nights', 'Room rate (Rs)', 'Room GST %', 'Room taxable (Rs)', 'Other charges (Rs)'],
         ...r.map((s) => {
           const n = Math.round((Date.parse(String(s.check_out)) - Date.parse(String(s.check_in))) / 86_400_000);
-          return [String(s.invoice_no ?? ''), String(s.checked_out_at).slice(0, 10), String(s.guest_name), String(s.company ?? ''), String(s.gstin ?? ''), String(n), rupees(s.rate_paise), String(s.gst_percent), rupees(n * Number(s.rate_paise)), rupees(s.extras)];
+          return [String(s.invoice_no ?? ''), local(s.checked_out_at).slice(0, 10), String(s.guest_name), String(s.company ?? ''), String(s.gstin ?? ''), String(n), rupees(s.rate_paise), String(s.gst_percent), rupees(n * Number(s.rate_paise)), rupees(s.extras)];
         })];
     }
     case 'leads': {
@@ -280,7 +276,8 @@ download.get('/:token', async (c) => {
   if (!t || t.used_at || t.expires_at < nowIso()) return c.text('This download link has expired. Ask for a new one in the app.', 410);
   // The person must still be on the team.
   if (!(await first(db, 'SELECT 1 AS x FROM members WHERE org_id = ? AND uid = ?', t.org_id, t.uid))) return c.text('Access removed.', 403);
-  await db.prepare('UPDATE export_tokens SET used_at = ? WHERE token_hash = ?').bind(nowIso(), hash).run();
+  const claim = await db.prepare('UPDATE export_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL').bind(nowIso(), hash).run();
+  if (!claim.meta.changes) return c.text('This download link was already used. Ask for a new one in the app.', 410);
   const rows = await buildExport(db, t.org_id, t.kind, JSON.parse(t.params_json));
   await audit(db, { orgId: t.org_id, uid: t.uid, action: 'export', entity: t.kind, summary: `Downloaded ${EXPORTS[t.kind]?.title ?? t.kind} to Excel (${rows.length - 1} rows)` }).run();
   const name = `atithiflow-${t.kind}-${todayIST()}.csv`;
