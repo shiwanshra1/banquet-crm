@@ -126,6 +126,7 @@ export const BookingUpdate = z.object({
   endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   notes: z.string().max(4000).optional(),
   beoNotes: z.string().max(4000).optional(),
+  cancelReason: z.string().trim().max(200).optional(),
 });
 
 export type Booking = Omit<BookingInput, 'status'> & {
@@ -149,7 +150,11 @@ export const PaymentInput = z.object({
   method: z.enum(['upi', 'cash', 'card', 'bank', 'cheque']),
   reference: z.string().max(80).default(''),
   paidOn: isoDate,
+  /** Money given back to the client. Needs a manager. */
+  refund: z.boolean().default(false),
 });
+/** Move an event to another date, time or hall. */
+export const BookingMoveInput = z.object({ date: isoDate.optional(), slot: z.enum(SLOTS).optional(), spaceId: id.optional() });
 export type Milestone = z.infer<typeof MilestoneInput> & { id: string; bookingId: string; paidPaise: number };
 
 // ── Event guests ───────────────────────────────────────────────────────────
