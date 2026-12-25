@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { AppText, Card, EmptyState, Loading, Screen } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Card, EmptyState, Pending, Screen } from '@/components';
+import { color, useTheme } from '@/theme';
 import { useApi } from '@/lib/store';
 import { formatINR, qty } from '@/lib/format';
 
@@ -9,12 +9,13 @@ interface Row { itemId: string; name: string; unit: string; expected: number; ac
 
 /** Recipe says X, kitchen took Y: shows over-issue (possible leakage) per item for one event. */
 export default function Variance() {
+  useTheme();
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
-  const { data } = useApi<{ booking: { title: string; plates: number }; rows: Row[]; leakagePaise: number }>(`/v1/inventory/events/${bookingId}/variance`);
-  if (!data) return <Screen title="Used vs plan"><Loading /></Screen>;
+  const { data, error, refresh } = useApi<{ booking: { title: string; plates: number }; rows: Row[]; leakagePaise: number }>(`/v1/inventory/events/${bookingId}/variance`);
+  if (!data) return <Screen title="Used vs plan"><Pending error={error} onRetry={refresh} shape={['stats', 'list']} /></Screen>;
   return (
     <Screen title="Used vs plan" subtitle={`${data.booking.title} · ${data.booking.plates} plates`}>
-      <Card green={data.leakagePaise === 0} style={data.leakagePaise ? { backgroundColor: pastel.peach } : undefined}>
+      <Card quiet={data.leakagePaise === 0} style={data.leakagePaise ? { backgroundColor: color.warningSoft } : undefined}>
         <AppText variant="tag" tone="muted" caps>Extra taken beyond recipe</AppText>
         <AppText variant="display" weight="bold">{formatINR(data.leakagePaise)}</AppText>
         <AppText variant="caption" tone="muted">Issue stock against this event (Stock → Issue → pick the event) to fill this in.</AppText>
