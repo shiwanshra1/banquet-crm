@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Share, View } from 'react-native';
-import { AppText, BigButton, Card, Divider, HoldToConfirm, Icon, KeyValue, ListRow, Loading, Screen, Sheet, SwitchRow, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, BigButton, Card, Divider, HoldToConfirm, Icon, KeyValue, ListRow, Pending, Screen, Sheet, SwitchRow, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { useSubmit } from '@/lib/useSubmit';
@@ -11,7 +11,8 @@ interface Ai { enabled: boolean; sharePersonal: boolean; keys: { id: string; nam
 
 /** Owner only: let Claude or ChatGPT read the business (read-only), with guest details hidden by default. */
 export default function AiConnector() {
-  const { data } = useApi<Ai>('/v1/ai');
+  useTheme();
+  const { data, error, refresh } = useApi<Ai>('/v1/ai');
   const { run, busy } = useSubmit();
   const [newKey, setNewKey] = useState<string | null>(null);
   const [name, setName] = useState('Claude');
@@ -30,12 +31,12 @@ export default function AiConnector() {
   const revoke = async (id: string) => {
     if (await run(() => api.del(`/v1/ai/keys/${id}`), 'Key switched off')) invalidate('/v1/ai');
   };
-  if (!data) return <Screen title="Claude / ChatGPT"><Loading /></Screen>;
+  if (!data) return <Screen title="Claude / ChatGPT"><Pending error={error} onRetry={refresh} shape={['text', 'actions', 'list']} /></Screen>;
   return (
     <Screen title="Claude / ChatGPT" subtitle="Ask about your business in your AI app">
-      <Card green>
-        <View className="flex-row gap-3">
-          <Icon name="robot-happy-outline" size={28} color={pastel.leafText} />
+      <Card quiet>
+        <View className="flex-row gap-2">
+          <Icon name="robot-happy-outline" size={28} color={color.success} />
           <AppText variant="caption" className="flex-1">Connect AtithiFlow to Claude or ChatGPT and ask things like “How did the cafe do this week?” or “Which dates are we losing rooms?”. It can only read — it cannot change, book or delete anything.</AppText>
         </View>
       </Card>
@@ -48,9 +49,9 @@ export default function AiConnector() {
         <>
           <Card tag="How to connect" title="Add a custom connector">
             <AppText variant="caption" tone="muted">In Claude: Settings → Connectors → Add custom connector. In ChatGPT: Settings → Connectors (developer mode). Paste this address:</AppText>
-            <AppText weight="bold" selectable className="mt-2 rounded-tile bg-primary-soft p-3">{data.mcpUrl}</AppText>
+            <AppText weight="bold" selectable className="mt-2 rounded-tile bg-primary-soft p-4">{data.mcpUrl}</AppText>
             <AppText variant="caption" tone="muted" className="mt-2">When it asks you to sign in, paste a key from below.</AppText>
-            <View className="mt-3"><BigButton compact variant="soft" icon="share-variant" label="Share the address" onPress={() => void Share.share({ message: data.mcpUrl })} /></View>
+            <View className="mt-2"><BigButton compact variant="soft" icon="share-variant" label="Share the address" onPress={() => void Share.share({ message: data.mcpUrl })} /></View>
           </Card>
           <Card tag="Keys" right={<BigButton compact variant="soft" icon="plus" label="New key" onPress={() => setAsk(true)} />}>
             {data.keys.length ? data.keys.map((k) => (
@@ -72,7 +73,7 @@ export default function AiConnector() {
       </Sheet>
       <Sheet visible={!!newKey} onClose={() => setNewKey(null)} title="Your new key">
         <AppText tone="danger" weight="medium">Copy it now — it will not be shown again.</AppText>
-        <AppText selectable weight="bold" className="rounded-tile bg-primary-soft p-3" style={{ fontFamily: 'monospace' }}>{newKey}</AppText>
+        <AppText selectable weight="bold" className="rounded-tile bg-primary-soft p-4" style={{ fontFamily: 'monospace' }}>{newKey}</AppText>
         <AppText variant="caption" tone="muted">Long-press to copy, or share it to yourself. Treat it like a password.</AppText>
         <BigButton variant="soft" icon="share-variant" label="Share to myself" onPress={() => newKey && void Share.share({ message: newKey })} />
         <BigButton icon="check" label="Done" onPress={() => setNewKey(null)} />
