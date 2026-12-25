@@ -1,32 +1,32 @@
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AppText, Badge, BigButton, Card, KeyValue, ListRow, Loading, Screen } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, KeyValue, ListRow, Pending, Screen } from '@/components';
+import { color } from '@/theme';
 import { useSession } from '@/lib/session';
 import { useApi } from '@/lib/store';
 import { dateLabel, formatINR, qty } from '@/lib/format';
 import type { MoveOut, StockRow } from '@/lib/types';
 
-const MOVE: Record<string, { label: string; icon: 'truck-delivery-outline'; bg: string; fg: string }> = {
-  purchase: { label: 'Stock in', icon: 'truck-delivery-outline', bg: pastel.leafSoft, fg: pastel.leafText },
-  issue: { label: 'Issued', icon: 'silverware-fork-knife' as 'truck-delivery-outline', bg: pastel.blueSoft, fg: pastel.blueText },
-  wastage: { label: 'Wasted', icon: 'delete-variant' as 'truck-delivery-outline', bg: pastel.dangerSoft, fg: pastel.danger },
-  return: { label: 'Returned', icon: 'keyboard-return' as 'truck-delivery-outline', bg: pastel.lavender, fg: pastel.night },
-  adjust: { label: 'Count fix', icon: 'clipboard-check-outline' as 'truck-delivery-outline', bg: pastel.sun, fg: pastel.amber },
-};
+const moves = (): Record<string, { label: string; icon: 'truck-delivery-outline'; bg: string; fg: string }> => ({
+  purchase: { label: 'Stock in', icon: 'truck-delivery-outline', bg: color.successSoft, fg: color.success },
+  issue: { label: 'Issued', icon: 'silverware-fork-knife' as 'truck-delivery-outline', bg: color.primarySoft, fg: color.primary },
+  wastage: { label: 'Wasted', icon: 'delete-variant' as 'truck-delivery-outline', bg: color.dangerSoft, fg: color.danger },
+  return: { label: 'Returned', icon: 'keyboard-return' as 'truck-delivery-outline', bg: color.surfaceMuted, fg: color.primary },
+  adjust: { label: 'Count fix', icon: 'clipboard-check-outline' as 'truck-delivery-outline', bg: color.warningSoft, fg: color.warning },
+});
 
 export default function ItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { can } = useSession();
-  const { data, refresh } = useApi<{ item: { id: string; name: string; unit: string }; moves: MoveOut[] }>(`/v1/inventory/items/${id}/moves`);
+  const { data, refresh, error } = useApi<{ item: { id: string; name: string; unit: string }; moves: MoveOut[] }>(`/v1/inventory/items/${id}/moves`);
   const { data: list } = useApi<{ items: StockRow[] }>('/v1/inventory/items?days=7');
   const row = list?.items.find((i) => i.itemId === id);
-  if (!data) return <Screen title="Item"><Loading /></Screen>;
+  if (!data) return <Screen title="Item"><Pending error={error} onRetry={refresh} shape={['detail', 'stats', 'list']} /></Screen>;
   const unit = data.item.unit;
   return (
     <Screen title={data.item.name} subtitle={row?.category} onRefresh={refresh}>
       {row ? (
-        <Card green={row.status === 'ok'}>
+        <Card quiet={row.status === 'ok'}>
           <View className="flex-row items-center">
             <View className="flex-1">
               <AppText variant="tag" tone="muted" caps>On hand</AppText>
@@ -43,7 +43,7 @@ export default function ItemScreen() {
         </Card>
       ) : null}
       {can('inventory.manage') ? (
-        <View className="flex-row gap-3">
+        <View className="flex-row gap-2">
           <View className="flex-1"><BigButton compact icon="truck-delivery-outline" label="Stock in" onPress={() => router.push(`/stock/move?type=purchase&itemId=${id}`)} /></View>
           <View className="flex-1"><BigButton compact variant="soft" icon="silverware-fork-knife" label="Issue" onPress={() => router.push(`/stock/move?type=issue&itemId=${id}`)} /></View>
           <View className="flex-1"><BigButton compact variant="soft" icon="delete-variant" label="Waste" onPress={() => router.push(`/stock/move?type=wastage&itemId=${id}`)} /></View>
@@ -52,7 +52,7 @@ export default function ItemScreen() {
       <Card title="History">
         {data.moves.length ? null : <AppText tone="muted">No movements yet.</AppText>}
         {data.moves.map((m) => {
-          const k = MOVE[m.type] ?? MOVE.adjust!;
+          const k = moves()[m.type] ?? moves().adjust!;
           return (
             <ListRow key={m.id} icon={k.icon} iconBg={k.bg} iconColor={k.fg} title={`${k.label} ${m.qty > 0 ? '+' : ''}${qty(m.qty, unit)}`} subtitle={[dateLabel(m.createdAt.slice(0, 10) as never), m.reason, m.expiresOn ? `expires ${dateLabel(m.expiresOn as never)}` : '', m.note].filter(Boolean).join(' · ')} />
           );
