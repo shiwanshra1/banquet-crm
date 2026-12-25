@@ -37,7 +37,7 @@ export const PAGES: Page[] = [
   { path: '/setup', group: 'Set up', icon: 'office-building-cog-outline', title: 'Set up property', any: ['org.manage'], words: 'outlet room type floor limit' },
   { path: '/settings', group: 'Set up', icon: 'party-popper', title: 'Halls, GST & UPI', any: ['org.manage'], words: 'space hall hold time' },
   { path: '/cafe/setup', within: '/cafe', group: 'Set up', icon: 'silverware-fork-knife', title: 'Cafe menu & tables', any: ['org.manage', 'inventory.manage'], words: 'dish price' },
-  { path: '/io', group: 'Set up', icon: 'file-excel-outline', title: 'Excel in & out', any: ['org.manage', 'reports.view', 'hrms.manage', 'inventory.manage'], words: 'import export csv download' },
+  { path: '/io', group: 'Set up', icon: 'file-excel-outline', title: 'Excel in & out', any: ['org.manage', 'reports.view', 'hrms.manage', 'inventory.manage', 'crm.manage'], words: 'import export csv download' },
   { path: '/ai', group: 'Set up', icon: 'robot-outline', title: 'Claude & ChatGPT', any: ['ai.connect'], words: 'connector mcp' },
   { path: '/activity', group: 'Set up', icon: 'timeline-text-outline', title: 'Activity', any: ['approvals.manage', 'reports.view'], words: 'who did what log' },
   { path: '/privacy', group: 'Set up', icon: 'shield-account-outline', title: 'Privacy & my data', any: [], words: 'delete account download consent' },
