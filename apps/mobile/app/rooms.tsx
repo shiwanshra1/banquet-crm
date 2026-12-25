@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Linking, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { addDays, todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, DateField, EmptyState, HoldToConfirm, KeyValue, ListRow, Loading, PressScale, Screen, Segmented, Sheet, TextField } from '@/components';
-import { color, pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, DateField, EmptyState, HoldToConfirm, KeyValue, ListRow, Pending, PressScale, Screen, Segmented, Sheet, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
 import { dateLabel, formatINR, paiseToInput, rupeesToPaise } from '@/lib/format';
+import { callPhone, useAddParam } from '@/lib/links';
 import { useSubmit } from '@/lib/useSubmit';
 import type { Room, StayOut } from '@/lib/types';
 
@@ -16,19 +17,22 @@ const STATUS = { reserved: { label: 'Arriving', tone: 'blue' }, in: { label: 'In
 
 /** Rooms: 14-night grid (who is in which room), arrivals and in-house list, reserve / check in / check out. */
 export default function Rooms() {
+  useTheme();
   const { can } = useSession();
   const today = todayIST();
   const [from, setFrom] = useState<IsoDate>(today);
   const [tab, setTab] = useState<'grid' | 'list'>('grid');
-  const { data: rm } = useApi<{ rooms: Room[] }>('/v1/rooms');
-  const { data: grid, refresh, refreshing } = useApi<Grid>(`/v1/rooms/grid?from=${from}&days=14`);
+  const { data: rm, error, refresh: refreshRooms } = useApi<{ rooms: Room[] }>('/v1/rooms');
+  const { data: grid, error: gridError, refresh, refreshing } = useApi<Grid>(`/v1/rooms/grid?from=${from}&days=14`);
   const { data: st } = useApi<{ stays: StayOut[] }>('/v1/rooms/stays');
   const { run, busy, fields } = useSubmit();
   const [add, setAdd] = useState<{ roomId?: string; guestName: string; guestPhone: string; checkIn: IsoDate; checkOut: IsoDate; rate: string } | null>(null);
   const [open, setOpen] = useState<StayOut | null>(null);
   const [newRooms, setNewRooms] = useState<{ numbers: string; type: string; rate: string } | null>(null);
   const [clash, setClash] = useState<string>();
-  const after = () => invalidate('/v1/rooms', '/v1/reports');
+  const [change, setChange] = useState<{ stay: StayOut; roomId: string; checkIn: IsoDate; checkOut: IsoDate; rate: string } | null>(null);
+  useAddParam(() => setAdd({ guestName: '', guestPhone: '', checkIn: today, checkOut: addDays(today, 1), rate: '' }));
+  const after = () => invalidate('/v1/rooms', '/v1/reports', '/v1/hotel', '/v1/command', '/v1/dashboard');
 
   const reserve = async () => {
     if (!add?.roomId) return;
@@ -49,6 +53,20 @@ export default function Rooms() {
     if (ok) {
       after();
       setOpen(null);
+    }
+  };
+  const saveChange = async () => {
+    if (!change) return;
+    const s = change.stay;
+    const body = {
+      roomId: change.roomId !== s.roomId ? change.roomId : undefined,
+      checkIn: s.status === 'reserved' && change.checkIn !== s.checkIn ? change.checkIn : undefined,
+      checkOut: change.checkOut !== s.checkOut ? change.checkOut : undefined,
+      ratePaise: rupeesToPaise(change.rate) !== s.ratePaise ? rupeesToPaise(change.rate) : undefined,
+    };
+    if (await run(() => api.post(`/v1/rooms/stays/${s.id}/change`, body), 'Stay updated')) {
+      after();
+      setChange(null);
     }
   };
   const saveRooms = async () => {
@@ -75,12 +93,12 @@ export default function Rooms() {
       footer={rooms.length ? <BigButton icon="bed-outline" label="Reserve a room" onPress={() => setAdd({ guestName: '', guestPhone: '', checkIn: today, checkOut: addDays(today, 1), rate: '' })} /> : undefined}
     >
       <Segmented options={[{ value: 'grid', label: '14 nights' }, { value: 'list', label: `Arrivals & in-house (${stays.length})` }]} value={tab} onChange={setTab} />
-      {!rm || !grid ? <Loading /> : !rooms.length ? (
+      {!rm || !grid ? <Pending error={error ?? gridError} onRetry={() => { refreshRooms(); refresh(); }} shape={['segments', 'rooms']} /> : !rooms.length ? (
         <EmptyState icon="bed-outline" title="No rooms yet" body="Add your rooms once — e.g. 101-110." action={can('org.manage') ? 'Add rooms' : undefined} onAction={() => setNewRooms({ numbers: '101-110', type: 'deluxe', rate: '2500' })} />
       ) : tab === 'grid' ? (
         <Card>
           <DateField label="From" value={from} onChange={setFrom} allowPast />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-3">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2">
             <View>
               <View className="flex-row">
                 <View style={{ width: 56 }} />
@@ -106,7 +124,7 @@ export default function Rooms() {
                           if (s) setOpen(s);
                           else if (!n && d >= today) setAdd({ roomId: r.id, guestName: '', guestPhone: '', checkIn: d, checkOut: addDays(d, 1), rate: paiseToInput(r.ratePaise) });
                         }}
-                        style={{ width: CELL - 4, height: CELL - 8, margin: 2, borderRadius: 8, backgroundColor: n ? (n.status === 'in' ? pastel.leaf : pastel.blue) : pastel.leafSoft, opacity: d < today ? 0.5 : 1 }}
+                        style={{ width: CELL - 4, height: CELL - 8, margin: 2, borderRadius: 8, backgroundColor: n ? (n.status === 'in' ? color.successFill : color.action) : color.successSoft, opacity: d < today ? 0.5 : 1 }}
                       >
                         <View />
                       </PressScale>
@@ -117,15 +135,15 @@ export default function Rooms() {
             </View>
           </ScrollView>
           <View className="mt-2 flex-row gap-4">
-            <AppText variant="caption" tone="muted"><AppText style={{ color: pastel.blue }}>■</AppText> Reserved</AppText>
-            <AppText variant="caption" tone="muted"><AppText style={{ color: pastel.leaf }}>■</AppText> In house</AppText>
+            <AppText variant="caption" tone="muted"><AppText style={{ color: color.action }}>■</AppText> Reserved</AppText>
+            <AppText variant="caption" tone="muted"><AppText style={{ color: color.successFill }}>■</AppText> In house</AppText>
             <AppText variant="caption" tone="muted">Tap a free square to book</AppText>
           </View>
         </Card>
       ) : stays.length ? (
         <Card>
           {stays.map((s) => (
-            <ListRow key={s.id} icon={s.status === 'in' ? 'bed' : 'bag-suitcase-outline'} iconBg={s.status === 'in' ? pastel.leafSoft : pastel.blueSoft} iconColor={s.status === 'in' ? pastel.leafText : pastel.blueText} title={`${s.roomNumber} · ${s.guestName}`} subtitle={`${dateLabel(s.checkIn)} → ${dateLabel(s.checkOut)} · ${s.nights} night${s.nights > 1 ? 's' : ''}`} right={<Badge tone={STATUS[s.status].tone} label={STATUS[s.status].label} />} onPress={() => setOpen(s)} />
+            <ListRow key={s.id} icon={s.status === 'in' ? 'bed' : 'bag-suitcase-outline'} iconBg={s.status === 'in' ? color.successSoft : color.primarySoft} iconColor={s.status === 'in' ? color.success : color.primary} title={`${s.roomNumber} · ${s.guestName}`} subtitle={`${dateLabel(s.checkIn)} → ${dateLabel(s.checkOut)} · ${s.nights} night${s.nights > 1 ? 's' : ''}`} right={s.overdue ? <Badge tone="danger" label="Past check-out" /> : <Badge tone={STATUS[s.status].tone} label={STATUS[s.status].label} />} onPress={() => setOpen(s)} />
           ))}
         </Card>
       ) : (
@@ -136,10 +154,10 @@ export default function Rooms() {
       <Sheet visible={!!add} onClose={() => setAdd(null)} title="Reserve a room">
         {add ? (
           <>
-            <ChipPicker label="Room" options={rooms.map((r) => ({ value: r.id, label: `${r.number} · ${r.type}` }))} value={add.roomId} onChange={(v) => setAdd({ ...add, roomId: v, rate: add.rate || paiseToInput(rooms.find((r) => r.id === v)?.ratePaise) })} scroll />
+            <ChipPicker label="Room" icon="bed-outline" options={rooms.map((r) => ({ value: r.id, label: `${r.number} · ${r.type}` }))} value={add.roomId} onChange={(v) => setAdd({ ...add, roomId: v, rate: add.rate || paiseToInput(rooms.find((r) => r.id === v)?.ratePaise) })} scroll />
             <TextField label="Guest name" value={add.guestName} onChangeText={(v) => setAdd({ ...add, guestName: v })} error={fields.guestName} />
             <TextField label="Mobile" prefix="+91" value={add.guestPhone} onChangeText={(v) => setAdd({ ...add, guestPhone: v })} keyboardType="phone-pad" error={fields.guestPhone} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><DateField label="Check in" value={add.checkIn} onChange={(d) => setAdd({ ...add, checkIn: d, checkOut: add.checkOut <= d ? addDays(d, 1) : add.checkOut })} /></View>
               <View className="flex-1"><DateField label="Check out" value={add.checkOut} onChange={(d) => setAdd({ ...add, checkOut: d })} error={fields.checkOut} /></View>
             </View>
@@ -156,10 +174,25 @@ export default function Rooms() {
             <KeyValue k="Nights" v={String(open.nights)} />
             <KeyValue k="Total incl. GST" v={formatINR(open.totalPaise)} bold />
             {open.status !== 'cancelled' ? <BigButton variant="secondary" icon="receipt-text-outline" label="Guest bill, ID & payments" onPress={() => { setOpen(null); router.push(`/folio/${open.id}` as never); }} /> : null}
-            {open.guestPhone ? <BigButton variant="soft" icon="phone-outline" label="Call guest" onPress={() => void Linking.openURL(`tel:${open.guestPhone}`)} /> : null}
+            {open.overdue ? <AppText tone="danger" weight="medium">Was due to leave on {dateLabel(open.checkOut)}. Extend the stay or check out.</AppText> : null}
+            {open.status === 'reserved' || open.status === 'in' ? <BigButton variant="secondary" icon="calendar-edit" label={open.status === 'in' ? 'Extend or move room' : 'Change dates or room'} onPress={() => { const s = open; setOpen(null); setChange({ stay: s, roomId: s.roomId, checkIn: s.checkIn as IsoDate, checkOut: (s.overdue ? addDays(today, 1) : s.checkOut) as IsoDate, rate: paiseToInput(s.ratePaise) }); }} testID="stay-change" /> : null}
+            {open.guestPhone ? <BigButton variant="soft" icon="phone-outline" label="Call guest" onPress={() => callPhone(open.guestPhone)} /> : null}
             {open.status === 'reserved' ? <BigButton variant="success" icon="login-variant" label="Check in" onPress={() => void act(open, 'in')} loading={busy} /> : null}
             {open.status === 'in' ? <BigButton icon="logout-variant" label="Check out (opens the bill)" onPress={() => { setOpen(null); router.push(`/folio/${open.id}` as never); }} /> : null}
             {open.status === 'reserved' ? <HoldToConfirm label="Hold to cancel reservation" holdLabel="Keep holding…" icon="close-circle-outline" onConfirm={() => void act(open, 'cancelled')} /> : null}
+          </>
+        ) : null}
+      </Sheet>
+      <Sheet visible={!!change} onClose={() => setChange(null)} title={change ? `${change.stay.guestName} · ${change.stay.roomNumber}` : ''}>
+        {change ? (
+          <>
+            <ChipPicker label="Room" icon="bed-outline" options={rooms.map((r) => ({ value: r.id, label: `${r.number} · ${r.type}` }))} value={change.roomId} onChange={(v) => setChange({ ...change, roomId: v })} scroll />
+            <View className="flex-row gap-2">
+              {change.stay.status === 'reserved' ? <View className="flex-1"><DateField label="Check in" value={change.checkIn} onChange={(d) => setChange({ ...change, checkIn: d, checkOut: change.checkOut <= d ? addDays(d, 1) : change.checkOut })} error={fields.checkIn} /></View> : null}
+              <View className="flex-1"><DateField label="Check out" value={change.checkOut} onChange={(d) => setChange({ ...change, checkOut: d })} error={fields.checkOut} /></View>
+            </View>
+            <TextField label="Rate per night" prefix="₹" value={change.rate} onChangeText={(v) => setChange({ ...change, rate: v })} keyboardType="decimal-pad" />
+            <BigButton icon="content-save-outline" label="Save" onPress={saveChange} loading={busy} testID="stay-change-save" />
           </>
         ) : null}
       </Sheet>
@@ -167,7 +200,7 @@ export default function Rooms() {
         {newRooms ? (
           <>
             <TextField label="Room numbers" value={newRooms.numbers} onChangeText={(v) => setNewRooms({ ...newRooms, numbers: v })} hint="“101-110” or “101, 102, 201”" />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Type" value={newRooms.type} onChangeText={(v) => setNewRooms({ ...newRooms, type: v })} /></View>
               <View className="flex-1"><TextField label="Rate per night" prefix="₹" value={newRooms.rate} onChangeText={(v) => setNewRooms({ ...newRooms, rate: v })} keyboardType="decimal-pad" /></View>
             </View>
