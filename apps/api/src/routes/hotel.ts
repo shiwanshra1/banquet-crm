@@ -2,13 +2,14 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import {
   AccountInput, DayCloseInput, FloorPlanInput, FolioChargeInput, FolioPaymentInput, GateInput, HkInput, RateSeasonInput, RoomTypeInput, RoomTypeUpdate,
-  RoomUpdate, TicketInput, TicketUpdate, addDays, daysBetween, folioTotals, quoteStay, todayIST, type FolioLine, type MealPlan, type Season,
+  RoomUpdate, TicketInput, TicketUpdate, addDays, daysBetween, quoteStay, todayIST, type MealPlan, type Season,
 } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, audit, first, istDayRange, jsonArr, newId, nowIso, setClause } from '../lib/db';
 import { ApiError, notFound, parse, parsePatch } from '../lib/errors';
 import { has, requireAny, requireOrg, requirePerm } from '../middleware/auth';
-import { STAY_SELECT, stayOut } from './rooms';
+import { STAY_SELECT, folio, stayOut } from '../lib/folio';
+import { cafeSales } from '../lib/sales';
 
 /** Phase 3 hotel operations. */
 export const hotel = new Hono<AppEnv>();
@@ -16,6 +17,12 @@ hotel.use('*', requireOrg);
 const setup = requirePerm('org.manage');
 const desk = requirePerm('rooms.manage');
 const hk = requireAny('housekeeping.use', 'rooms.manage');
+
+const dayParam = (v: string | undefined) => {
+  if (v === undefined) return todayIST();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) throw new ApiError(400, 'invalid', 'Dates must be YYYY-MM-DD.');
+  return v;
+};
 
 // ── Room types ────────────────────────────────────────────────────────────
 const typeRow = (t: Record<string, unknown>) => ({
@@ -77,6 +84,10 @@ hotel.patch('/rooms/:id', setup, async (c) => {
   const db = c.env.DB;
   const t = u.roomTypeId ? await first<{ name: string; base_rate_paise: number }>(db, 'SELECT name, base_rate_paise FROM room_types WHERE id = ? AND org_id = ?', u.roomTypeId, c.get('orgId')) : null;
   if (u.roomTypeId && !t) throw notFound('Room type');
+  if (u.active === false) {
+    const next = await first<{ guest_name: string; check_in: string }>(db, "SELECT guest_name, check_in FROM stays WHERE org_id = ? AND room_id = ? AND status IN ('reserved', 'in') ORDER BY check_in LIMIT 1", c.get('orgId'), c.req.param('id'));
+    if (next) throw new ApiError(409, 'has_guests', `${next.guest_name} has this room from ${next.check_in}. Move or cancel that stay first.`);
+  }
   const sc = setClause({ number: u.number, floor: u.floor, room_type_id: u.roomTypeId, type: t?.name, rate_paise: t?.base_rate_paise, active: u.active === undefined ? undefined : u.active ? 1 : 0 });
   if (!sc) return c.json({ ok: true });
   try {
@@ -97,14 +108,14 @@ hotel.get('/housekeeping', hk, async (c) => {
   const today = todayIST();
   const [roomsList, stays, staff] = await Promise.all([
     all<{ id: string; number: string; floor: string; type: string; hk_status: string; hk_note: string; hk_updated_at: string | null; hk_by_name: string | null }>(db, 'SELECT r.id, r.number, r.floor, COALESCE(t.name, r.type) AS type, r.hk_status, r.hk_note, r.hk_updated_at, u.name AS hk_by_name FROM rooms r LEFT JOIN room_types t ON t.id = r.room_type_id LEFT JOIN users u ON u.uid = r.hk_by WHERE r.org_id = ? AND r.active = 1 ORDER BY CAST(r.floor AS INTEGER), r.floor, r.number', orgId),
-    all<{ room_id: string; status: string; check_in: string; check_out: string; guest_name: string; adults: number }>(db, "SELECT room_id, status, check_in, check_out, guest_name, adults FROM stays WHERE org_id = ? AND status IN ('reserved', 'in') AND check_in <= ? AND check_out >= ?", orgId, today, today),
+    all<{ room_id: string; status: string; check_in: string; check_out: string; guest_name: string; adults: number }>(db, "SELECT room_id, status, check_in, check_out, guest_name, adults FROM stays WHERE org_id = ? AND (status = 'in' OR (status = 'reserved' AND check_in <= ? AND check_out >= ?))", orgId, today, today),
     all<{ name: string; assignment: string }>(db, "SELECT name, assignment FROM staff WHERE org_id = ? AND active = 1 AND department = 'housekeeping'", orgId),
   ]);
   const out = roomsList.map((r) => {
     const here = stays.filter((s) => s.room_id === r.id);
     const inHouse = here.find((s) => s.status === 'in');
-    const occupancy = inHouse ? (inHouse.check_out === today ? 'departing' : 'occupied') : here.find((s) => s.status === 'reserved' && s.check_in === today) ? 'arriving' : 'vacant';
-    return { id: r.id, number: r.number, floor: r.floor || '—', type: r.type, hkStatus: r.hk_status, hkNote: r.hk_note, updatedAt: r.hk_updated_at ?? undefined, updatedBy: r.hk_by_name ?? undefined, occupancy, guests: inHouse?.adults };
+    const occupancy = inHouse ? (inHouse.check_out <= today ? 'departing' : 'occupied') : here.find((s) => s.status === 'reserved' && s.check_in === today) ? 'arriving' : 'vacant';
+    return { id: r.id, number: r.number, floor: r.floor || '—', type: r.type, hkStatus: r.hk_status, hkNote: r.hk_note, updatedAt: r.hk_updated_at ?? undefined, updatedBy: r.hk_by_name ?? undefined, overdue: !!inHouse && inHouse.check_out < today, occupancy, guests: inHouse?.adults };
   });
   const count = (k: string) => out.filter((r) => r.hkStatus === k).length;
   return c.json({ date: today, rooms: out, counts: { clean: count('clean'), dirty: count('dirty'), cleaning: count('cleaning'), inspected: count('inspected'), outOfOrder: count('out_of_order') }, team: staff });
@@ -154,7 +165,7 @@ hotel.post('/accounts', setup, async (c) => {
 /** Price a stay before booking: night by night, with weekend/season rates, meal plan, extra beds and account discount. */
 hotel.get('/quote', desk, async (c) => {
   const q = parse(z.object({ roomTypeId: z.string(), checkIn: z.string(), checkOut: z.string(), mealPlan: z.enum(['EP', 'CP', 'MAP', 'AP']).default('EP'), adults: z.coerce.number().int().min(1).default(2), extraBeds: z.coerce.number().int().min(0).default(0), accountId: z.string().optional() }), c.req.query());
-  if (daysBetween(q.checkIn, q.checkOut) < 1 || daysBetween(q.checkIn, q.checkOut) > 60) throw new ApiError(400, 'invalid', 'Check the dates.');
+  if (![q.checkIn, q.checkOut].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) || Number.isNaN(daysBetween(q.checkIn, q.checkOut)) || daysBetween(q.checkIn, q.checkOut) < 1 || daysBetween(q.checkIn, q.checkOut) > 60) throw new ApiError(400, 'invalid', 'Check the dates.');
   const db = c.env.DB;
   const orgId = c.get('orgId');
   const t = await first<{ id: string; base_rate_paise: number; weekend_rate_paise: number | null; extra_bed_paise: number }>(db, 'SELECT id, base_rate_paise, weekend_rate_paise, extra_bed_paise FROM room_types WHERE id = ? AND org_id = ?', q.roomTypeId, orgId);
@@ -174,29 +185,6 @@ hotel.get('/quote', desk, async (c) => {
 });
 
 // ── Guest bill (folio) ────────────────────────────────────────────────────
-async function folio(db: D1Database, orgId: string, stayId: string) {
-  const row = await first<Record<string, unknown>>(db, `${STAY_SELECT} WHERE s.id = ? AND s.org_id = ?`, stayId, orgId);
-  if (!row) throw notFound('Stay');
-  const stay = stayOut(row);
-  const org = await first<Record<string, unknown>>(db, 'SELECT name, legal_name, address, city, state, pincode, gstin, phone, email, meal_cp_paise, meal_map_paise, meal_ap_paise FROM orgs WHERE id = ?', orgId);
-  const n = Number(stay.nights);
-  const lines: (FolioLine & { id?: string; at?: string })[] = [
-    { kind: 'room', description: `Room ${String(stay.roomNumber)} · ${n} night${n > 1 ? 's' : ''} × ₹${Number(stay.ratePaise) / 100}`, amountPaise: n * Number(stay.ratePaise), gstPercent: Number(stay.gstPercent) },
-  ];
-  const plan = String(stay.mealPlan) as MealPlan;
-  const meal = plan === 'EP' ? 0 : Number(org?.[`meal_${plan.toLowerCase()}_paise`] ?? 0);
-  if (meal) lines.push({ kind: 'meals', description: `Meal plan ${plan} · ${String(stay.adults)} adult × ${n} night`, amountPaise: meal * Number(stay.adults) * n, gstPercent: 5 });
-  const charges = await all<{ id: string; kind: string; description: string; amount_paise: number; gst_percent: number; created_at: string }>(db, 'SELECT id, kind, description, amount_paise, gst_percent, created_at FROM folio_charges WHERE stay_id = ? AND voided_reason IS NULL ORDER BY created_at', stayId);
-  for (const ch of charges) lines.push({ id: ch.id, kind: ch.kind, description: ch.description, amountPaise: ch.amount_paise, gstPercent: ch.gst_percent, at: ch.created_at });
-  const payments = await all<{ id: string; amount_paise: number; method: string; reference: string; created_at: string }>(db, 'SELECT id, amount_paise, method, reference, created_at FROM folio_payments WHERE stay_id = ? ORDER BY created_at', stayId);
-  const totals = folioTotals(lines, payments.map((p) => ({ amountPaise: p.amount_paise })));
-  return {
-    stay, lines, totals,
-    payments: payments.map((p) => ({ id: p.id, amountPaise: p.amount_paise, method: p.method, reference: p.reference, at: p.created_at })),
-    property: { name: org?.name, legalName: org?.legal_name ?? '', address: [org?.address, org?.city, org?.state, org?.pincode].filter(Boolean).join(', '), gstin: org?.gstin ?? '', phone: org?.phone ?? '', email: org?.email ?? '' },
-  };
-}
-
 hotel.get('/stays/:id/folio', desk, async (c) => c.json(await folio(c.env.DB, c.get('orgId'), c.req.param('id'))));
 
 hotel.post('/stays/:id/charges', desk, async (c) => {
@@ -228,11 +216,17 @@ hotel.post('/charges/:id/void', requirePerm('approvals.manage'), async (c) => {
 hotel.post('/stays/:id/payments', desk, async (c) => {
   const b = parse(FolioPaymentInput, await c.req.json());
   const db = c.env.DB;
-  if (!(await first(db, "SELECT 1 AS x FROM stays WHERE id = ? AND org_id = ? AND status != 'cancelled'", c.req.param('id'), c.get('orgId')))) throw notFound('Stay');
+  const s = await first<{ status: string; guest_name: string; paid: number }>(db, 'SELECT status, guest_name, (SELECT COALESCE(SUM(amount_paise), 0) FROM folio_payments p WHERE p.stay_id = stays.id) AS paid FROM stays WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
+  if (!s || (s.status === 'cancelled' && !b.refund)) throw notFound('Stay');
+  if (b.refund) {
+    if (!has(c, 'approvals.manage')) throw new ApiError(403, 'needs_approval', 'Only a manager can give money back.');
+    if (b.amountPaise > s.paid) throw new ApiError(400, 'invalid', `Only ₹${s.paid / 100} was paid, so no more than that can go back.`, { fields: { amountPaise: 'More than was paid' } });
+  }
+  const amount = b.refund ? -b.amountPaise : b.amountPaise;
   const id = newId('fp');
   await db.batch([
-    db.prepare('INSERT INTO folio_payments (id, org_id, stay_id, amount_paise, method, reference, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, c.get('orgId'), c.req.param('id'), b.amountPaise, b.method, b.reference, c.get('caller').uid, nowIso()),
-    audit(db, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'payment', entity: 'stay', entityId: c.req.param('id'), summary: `Took ₹${b.amountPaise / 100} (${b.method}) on a room bill` }),
+    db.prepare('INSERT INTO folio_payments (id, org_id, stay_id, amount_paise, method, reference, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, c.get('orgId'), c.req.param('id'), amount, b.method, b.reference, c.get('caller').uid, nowIso()),
+    audit(db, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'payment', entity: 'stay', entityId: c.req.param('id'), summary: `${b.refund ? 'Gave back' : 'Took'} ₹${b.amountPaise / 100} (${b.method}) ${b.refund ? 'to' : 'from'} ${s.guest_name}` }),
   ]);
   return c.json({ id }, 201);
 });
@@ -261,6 +255,8 @@ hotel.post('/tickets', requireAny('maintenance.use', 'rooms.manage', 'housekeepi
   const db = c.env.DB;
   const room = t.roomId ? await first<{ number: string }>(db, 'SELECT number FROM rooms WHERE id = ? AND org_id = ?', t.roomId, c.get('orgId')) : null;
   if (t.roomId && !room) throw notFound('Room');
+  if (t.assignedStaffId && !(await first(db, 'SELECT 1 AS x FROM staff WHERE id = ? AND org_id = ?', t.assignedStaffId, c.get('orgId')))) throw notFound('Staff member');
+  if (t.outletId && !(await first(db, 'SELECT 1 AS x FROM outlets WHERE id = ? AND org_id = ?', t.outletId, c.get('orgId')))) throw notFound('Outlet');
   const id = newId('tk');
   const block = t.blockRoom && !!room;
   await db.batch([
@@ -277,7 +273,9 @@ hotel.patch('/tickets/:id', requireAny('maintenance.use', 'rooms.manage'), async
   const t = await first<{ title: string; room_id: string | null; room_blocked: number; status: string }>(db, 'SELECT title, room_id, room_blocked, status FROM tickets WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
   if (!t) throw notFound('Ticket');
   const closing = (u.status === 'done' || u.status === 'cancelled') && t.status !== 'done' && t.status !== 'cancelled';
-  const sc = setClause({ status: u.status, assigned_staff_id: u.assignedStaffId, resolution: u.resolution, priority: u.priority, done_at: closing ? nowIso() : undefined, done_by: closing ? c.get('caller').uid : undefined });
+  if (u.assignedStaffId && !(await first(db, 'SELECT 1 AS x FROM staff WHERE id = ? AND org_id = ?', u.assignedStaffId, c.get('orgId')))) throw notFound('Staff member');
+  const reopening = (u.status === 'open' || u.status === 'in_progress') && (t.status === 'done' || t.status === 'cancelled');
+  const sc = setClause({ status: u.status, assigned_staff_id: u.assignedStaffId, resolution: u.resolution, priority: u.priority, done_at: closing ? nowIso() : reopening ? null : undefined, done_by: closing ? c.get('caller').uid : reopening ? null : undefined });
   if (!sc) return c.json({ ok: true });
   const stmts = [db.prepare(`UPDATE tickets SET ${sc.sql} WHERE id = ?`).bind(...sc.args, c.req.param('id'))];
   // A fixed room goes back to housekeeping to be cleaned before it is sold.
@@ -289,7 +287,7 @@ hotel.patch('/tickets/:id', requireAny('maintenance.use', 'rooms.manage'), async
 
 // ── Gate register (visitors, vendors, deliveries) ─────────────────────────
 hotel.get('/gate', async (c) => {
-  const day = c.req.query('date') ?? todayIST();
+  const day = dayParam(c.req.query('date'));
   const { start, end } = istDayRange(day);
   const rows = await all(c.env.DB, 'SELECT id, kind, name, phone, purpose, meeting, in_at AS inAt, out_at AS outAt FROM gate_log WHERE org_id = ? AND ((in_at >= ? AND in_at < ?) OR out_at IS NULL) ORDER BY in_at DESC', c.get('orgId'), start, end);
   return c.json({ entries: rows });
@@ -315,18 +313,19 @@ hotel.get('/feedback', requireAny('reports.view', 'approvals.manage'), async (c)
 // ── Night audit / day close ───────────────────────────────────────────────
 export async function daySummary(db: D1Database, orgId: string, date: string) {
   const { start, end } = istDayRange(date);
-  const [roomCount, sold, stayRev, arrivalsLeft, departuresLeft, outlets, orders, folioPay, bookingPay, expenses, cashOrders, cashFolio, cashBooking] = await Promise.all([
+  const [roomCount, sold, stayRev, arrivalsLeft, departuresLeft, outlets, orders, folioPay, bookingPay, expenses, cashOut, cashFolio, cashBooking] = await Promise.all([
     first<{ n: number }>(db, "SELECT COUNT(*) AS n FROM rooms WHERE org_id = ? AND active = 1 AND hk_status != 'out_of_order'", orgId),
     first<{ n: number }>(db, "SELECT COUNT(*) AS n FROM room_nights n JOIN stays s ON s.id = n.stay_id WHERE n.org_id = ? AND n.night = ? AND s.status IN ('in', 'out')", orgId, date),
     first<{ v: number }>(db, "SELECT COALESCE(SUM(s.rate_paise), 0) AS v FROM room_nights n JOIN stays s ON s.id = n.stay_id WHERE n.org_id = ? AND n.night = ? AND s.status IN ('in', 'out')", orgId, date),
     all<{ id: string; guest_name: string; room_number: string }>(db, "SELECT s.id, s.guest_name, r.number AS room_number FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.org_id = ? AND s.status = 'reserved' AND s.check_in <= ?", orgId, date),
     all<{ id: string; guest_name: string; room_number: string }>(db, "SELECT s.id, s.guest_name, r.number AS room_number FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.org_id = ? AND s.status = 'in' AND s.check_out <= ?", orgId, date),
     all<{ id: string; name: string }>(db, 'SELECT id, name FROM outlets WHERE org_id = ?', orgId),
-    all<{ outlet_id: string | null; n: number; v: number }>(db, `SELECT o.outlet_id, COUNT(*) AS n, SUM((SELECT COALESCE(SUM(l.qty * l.price_paise), 0) FROM order_lines l WHERE l.order_id = o.id) - o.discount_paise) AS v FROM orders o WHERE o.org_id = ? AND o.status = 'paid' AND o.closed_at >= ? AND o.closed_at < ? GROUP BY o.outlet_id`, orgId, start, end),
+    cafeSales(db, orgId, start, end),
     first<{ v: number }>(db, 'SELECT COALESCE(SUM(amount_paise), 0) AS v FROM folio_payments WHERE org_id = ? AND created_at >= ? AND created_at < ?', orgId, start, end),
     first<{ v: number }>(db, 'SELECT COALESCE(SUM(amount_paise), 0) AS v FROM payments WHERE org_id = ? AND paid_on = ?', orgId, date),
     first<{ v: number }>(db, "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM expenses WHERE org_id = ? AND spent_on = ? AND status = 'approved'", orgId, date),
-    first<{ v: number }>(db, `SELECT COALESCE(SUM((SELECT COALESCE(SUM(l.qty * l.price_paise), 0) FROM order_lines l WHERE l.order_id = o.id) - o.discount_paise), 0) AS v FROM orders o WHERE o.org_id = ? AND o.status = 'paid' AND o.pay_method = 'cash' AND o.closed_at >= ? AND o.closed_at < ?`, orgId, start, end),
+    // Only cash leaves the drawer; petty cash paid by UPI does not.
+    first<{ v: number }>(db, "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM expenses WHERE org_id = ? AND spent_on = ? AND status = 'approved' AND method = 'cash'", orgId, date),
     first<{ v: number }>(db, "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM folio_payments WHERE org_id = ? AND method = 'cash' AND created_at >= ? AND created_at < ?", orgId, start, end),
     first<{ v: number }>(db, "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM payments WHERE org_id = ? AND method = 'cash' AND paid_on = ?", orgId, date),
   ]);
@@ -337,16 +336,20 @@ export async function daySummary(db: D1Database, orgId: string, date: string) {
   return {
     date,
     rooms: { available: rooms, sold: roomsSold, occupancyPct: rooms ? Math.round((roomsSold / rooms) * 100) : 0, revenuePaise: roomRevenue, adrPaise: roomsSold ? Math.round(roomRevenue / roomsSold) : 0, revparPaise: rooms ? Math.round(roomRevenue / rooms) : 0 },
-    outlets: orders.map((o) => ({ outletId: o.outlet_id, name: outlets.find((x) => x.id === o.outlet_id)?.name ?? 'Cafe / restaurant', bills: o.n, salesPaise: Math.round(o.v ?? 0) })),
-    collected: { roomBillsPaise: folioPay?.v ?? 0, banquetPaise: bookingPay?.v ?? 0, fnbPaise: orders.reduce((s, o) => s + Math.round(o.v ?? 0), 0) },
+    outlets: [...new Set(orders.map((o) => o.outletId))].map((id) => {
+      const mine = orders.filter((o) => o.outletId === id);
+      return { outletId: id, name: outlets.find((x) => x.id === id)?.name ?? 'Cafe / restaurant', bills: mine.length, salesPaise: mine.reduce((s, o) => s + o.netPaise, 0) };
+    }),
+    collected: { roomBillsPaise: folioPay?.v ?? 0, banquetPaise: bookingPay?.v ?? 0, // What guests paid at the table, GST included. Bills put on a room are collected with the room bill.
+      fnbPaise: orders.filter((o) => o.method !== 'room').reduce((s, o) => s + o.totalPaise, 0) },
     pettyCashPaise: pettyCash,
-    cashExpectedPaise: Math.round((cashOrders?.v ?? 0) + (cashFolio?.v ?? 0) + (cashBooking?.v ?? 0) - pettyCash),
+    cashExpectedPaise: orders.filter((o) => o.method === 'cash').reduce((s, o) => s + o.totalPaise, 0) + (cashFolio?.v ?? 0) + (cashBooking?.v ?? 0) - (cashOut?.v ?? 0),
     pending: { notArrived: arrivalsLeft.map((s) => ({ id: s.id, guestName: s.guest_name, room: s.room_number })), notCheckedOut: departuresLeft.map((s) => ({ id: s.id, guestName: s.guest_name, room: s.room_number })) },
   };
 }
 
 hotel.get('/day-close', requireAny('money.view', 'approvals.manage'), async (c) => {
-  const date = c.req.query('date') ?? todayIST();
+  const date = dayParam(c.req.query('date'));
   const done = await first<Record<string, unknown>>(c.env.DB, 'SELECT d.*, u.name AS by_name FROM day_closes d LEFT JOIN users u ON u.uid = d.closed_by WHERE d.org_id = ? AND d.date = ?', c.get('orgId'), date);
   const recent = await all(c.env.DB, 'SELECT date, cash_expected_paise AS cashExpectedPaise, cash_counted_paise AS cashCountedPaise, closed_at AS closedAt FROM day_closes WHERE org_id = ? ORDER BY date DESC LIMIT 14', c.get('orgId'));
   return c.json({
@@ -358,9 +361,10 @@ hotel.get('/day-close', requireAny('money.view', 'approvals.manage'), async (c) 
 
 hotel.post('/day-close', requireAny('money.view', 'approvals.manage'), async (c) => {
   const b = parse(DayCloseInput, await c.req.json());
-  const date = c.req.query('date') ?? todayIST();
+  const date = dayParam(c.req.query('date'));
   const db = c.env.DB;
   const orgId = c.get('orgId');
+  if (date > todayIST()) throw new ApiError(400, 'invalid', 'You cannot close a day that has not come yet.');
   if (await first(db, 'SELECT 1 AS x FROM day_closes WHERE org_id = ? AND date = ?', orgId, date)) throw new ApiError(409, 'closed', 'This day is already closed.');
   let summary = await daySummary(db, orgId, date);
   const stmts: D1PreparedStatement[] = [];
@@ -374,7 +378,7 @@ hotel.post('/day-close', requireAny('money.view', 'approvals.manage'), async (c)
     summary = await daySummary(db, orgId, date);
   }
   await db.batch([
-    db.prepare('INSERT INTO day_closes (org_id, date, summary_json, cash_expected_paise, cash_counted_paise, note, closed_by, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(orgId, date, JSON.stringify(summary), summary.cashExpectedPaise, b.cashCountedPaise ?? null, b.note, c.get('caller').uid, nowIso()),
+    db.prepare('INSERT OR IGNORE INTO day_closes (org_id, date, summary_json, cash_expected_paise, cash_counted_paise, note, closed_by, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(orgId, date, JSON.stringify(summary), summary.cashExpectedPaise, b.cashCountedPaise ?? null, b.note, c.get('caller').uid, nowIso()),
     audit(db, { orgId, uid: c.get('caller').uid, action: 'day_close', entity: 'day', entityId: date, summary: `Closed the day ${date}: ${summary.rooms.occupancyPct}% rooms, cash ${b.cashCountedPaise !== undefined && b.cashCountedPaise !== summary.cashExpectedPaise ? `short/over by ₹${Math.abs((b.cashCountedPaise - summary.cashExpectedPaise) / 100)}` : 'matches'}` }),
   ]);
   return c.json({ summary }, 201);
