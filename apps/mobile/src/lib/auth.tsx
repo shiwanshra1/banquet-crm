@@ -20,7 +20,8 @@ type Status = 'loading' | 'signedOut' | 'signedIn';
 interface AuthCtx {
   status: Status;
   user: AuthUser | null;
-  token: () => Promise<string | null>;
+  /** `fresh` asks Firebase for a new token even if the current one has not run out. */
+  token: (fresh?: boolean) => Promise<string | null>;
   signInGoogle: () => Promise<void>;
   signInDemo: (name: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -40,13 +41,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let unsub: (() => void) | undefined;
+    let gone = false;
     void (async () => {
-      const demo = await AsyncStorage.getItem('demoUser');
+      const demo = demoAllowed ? await AsyncStorage.getItem('demoUser').catch(() => null) : null;
       if (demo) {
-        setUser(JSON.parse(demo) as AuthUser);
-        setStatus('signedIn');
-        return;
+        try {
+          setUser(JSON.parse(demo) as AuthUser);
+          setStatus('signedIn');
+          return;
+        } catch {
+          await AsyncStorage.removeItem('demoUser');
+        }
       }
+      if (gone) return;
       if (!hasFirebase) {
         setStatus('signedOut');
         return;
@@ -56,14 +63,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus(u ? 'signedIn' : 'signedOut');
       });
     })();
-    return () => unsub?.();
+    return () => {
+      gone = true;
+      unsub?.();
+    };
   }, []);
 
-  const token = useCallback(async () => {
+  const token = useCallback(async (fresh = false) => {
     if (!user) return null;
     if (user.demo) return `dev:${user.uid}:${user.email}`;
     const u = getAuth().currentUser;
-    return u ? getIdToken(u) : null;
+    return u ? getIdToken(u, fresh) : null;
   }, [user]);
 
   const signInGoogle = useCallback(async () => {
