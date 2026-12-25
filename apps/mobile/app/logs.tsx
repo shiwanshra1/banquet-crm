@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { addDays, EXPENSE_CATEGORIES, GATE_KINDS, todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, DateField, EmptyState, ListRow, Loading, Screen, Segmented, Sheet, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, DateField, EmptyState, HoldToConfirm, ListRow, Pending, Screen, Segmented, Sheet, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -19,6 +19,7 @@ interface Gate { id: string; kind: string; name: string; phone: string | null; p
 interface Leave { id: string; staffId: string; name: string; fromDate: string; toDate: string; kind: string; reason: string; status: string }
 interface Advance { id: string; name: string; amountPaise: number; deductMonth: string; note: string; status: string }
 const GATE_LABEL: Record<string, string> = { visitor: 'Visitor', vendor: 'Vendor', delivery: 'Delivery', contractor: 'Contractor', interview: 'Interview', other: 'Other' };
+const LEAVE_WORD: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Not approved', cancelled: 'Cancelled' };
 const STATUS_TONE: Record<string, 'sun' | 'green' | 'danger' | 'grey'> = { pending: 'sun', approved: 'green', rejected: 'danger', cancelled: 'grey' };
 
 /** Day-to-day registers in one place: shift handover, petty cash, gate register, leave & advances. */
@@ -41,7 +42,7 @@ export default function Logs() {
 }
 
 function Handover() {
-  const { data } = useApi<{ notes: Note[] }>('/v1/team/handover');
+  const { data, error, refresh } = useApi<{ notes: Note[] }>('/v1/team/handover');
   const [form, setForm] = useState<{ department?: string; note: string; cash: string } | null>(null);
   const { run, busy, fields } = useSubmit();
   const save = async () => {
@@ -54,7 +55,7 @@ function Handover() {
   return (
     <>
       <BigButton icon="swap-horizontal" label="Write a handover note" onPress={() => setForm({ note: '', cash: '' })} />
-      {!data ? <Loading /> : !data.notes.length ? <EmptyState icon="swap-horizontal" title="No handover notes" body="At the end of a shift, write what the next person must know." /> : (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : !data.notes.length ? <EmptyState icon="swap-horizontal" title="No handover notes" body="At the end of a shift, write what the next person must know." /> : (
         <Card>
           {data.notes.map((n) => (
             <View key={n.id} className="gap-1 py-2">
@@ -83,6 +84,7 @@ function Handover() {
 }
 
 function PettyCash() {
+  useTheme();
   const { can } = useSession();
   const { data } = useApi<{ expenses: Expense[] }>(can('money.view') || can('approvals.manage') ? `/v1/team/expenses?from=${addDays(todayIST(), -30)}` : null);
   const [form, setForm] = useState<{ category?: string; amount: string; paidTo: string; note: string; method: string; spentOn: IsoDate } | null>(null);
@@ -104,7 +106,7 @@ function PettyCash() {
       {data ? (
         <Card tag="Last 30 days" title={formatINR(total)}>
           {data.expenses.length ? data.expenses.map((e) => (
-            <ListRow key={e.id} icon="cash" iconBg={pastel.peach} iconColor={pastel.amber} title={`${EXPENSE_LABEL[e.category] ?? e.category} · ${formatINR(e.amountPaise)}`} subtitle={`${e.paidTo || e.note || '—'} · ${dateLabel(e.spentOn as IsoDate)} · ${e.byName ?? ''}`} right={<Badge tone={STATUS_TONE[e.status] ?? 'grey'} label={e.status === 'pending' ? 'Waiting' : e.status === 'approved' ? 'OK' : 'Rejected'} />} />
+            <ListRow key={e.id} icon="cash" iconBg={color.warningSoft} iconColor={color.warning} title={`${EXPENSE_LABEL[e.category] ?? e.category} · ${formatINR(e.amountPaise)}`} subtitle={`${e.paidTo || e.note || '—'} · ${dateLabel(e.spentOn as IsoDate)} · ${e.byName ?? ''}`} right={<Badge tone={STATUS_TONE[e.status] ?? 'grey'} label={e.status === 'pending' ? 'Waiting' : e.status === 'approved' ? 'OK' : 'Rejected'} />} />
           )) : <AppText tone="muted">Nothing spent yet.</AppText>}
         </Card>
       ) : null}
@@ -112,7 +114,7 @@ function PettyCash() {
         {form ? (
           <>
             <ChipPicker label="For" options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: EXPENSE_LABEL[c] ?? c }))} value={form.category} onChange={(v) => setForm({ ...form, category: v })} scroll error={fields.category} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Amount" prefix="₹" value={form.amount} onChangeText={(v) => setForm({ ...form, amount: v })} keyboardType="decimal-pad" error={fields.amountPaise} /></View>
               <View className="flex-1"><TextField label="Paid to" value={form.paidTo} onChangeText={(v) => setForm({ ...form, paidTo: v })} /></View>
             </View>
@@ -128,7 +130,8 @@ function PettyCash() {
 }
 
 function GateLog() {
-  const { data } = useApi<{ entries: Gate[] }>('/v1/hotel/gate');
+  useTheme();
+  const { data, error, refresh } = useApi<{ entries: Gate[] }>('/v1/hotel/gate');
   const [form, setForm] = useState<{ kind: string; name: string; phone: string; purpose: string; meeting: string } | null>(null);
   const { run, busy, fields } = useSubmit();
   const save = async () => {
@@ -145,10 +148,10 @@ function GateLog() {
   return (
     <>
       <BigButton icon="gate" label="New entry" onPress={() => setForm({ kind: 'visitor', name: '', phone: '', purpose: '', meeting: '' })} />
-      {!data ? <Loading /> : !data.entries.length ? <EmptyState icon="gate" title="No one at the gate today" /> : (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : !data.entries.length ? <EmptyState icon="gate" title="No one at the gate today" /> : (
         <Card tag={`${inside.length} inside now`}>
           {data.entries.map((g) => (
-            <ListRow key={g.id} icon={g.outAt ? 'exit-run' : 'account-arrow-right-outline'} iconBg={g.outAt ? pastel.blueSoft : pastel.leafSoft} iconColor={g.outAt ? pastel.blueText : pastel.leafText}
+            <ListRow key={g.id} icon={g.outAt ? 'exit-run' : 'account-arrow-right-outline'} iconBg={g.outAt ? color.primarySoft : color.successSoft} iconColor={g.outAt ? color.primary : color.success}
               title={`${g.name} · ${GATE_LABEL[g.kind] ?? g.kind}`} subtitle={`${g.purpose || '—'}${g.meeting ? ` · to meet ${g.meeting}` : ''} · in ${hhmm(g.inAt)}${g.outAt ? ` · out ${hhmm(g.outAt)}` : ''}`}
               right={!g.outAt ? <BigButton compact variant="soft" label="Out" onPress={() => void out(g)} /> : undefined} />
           ))}
@@ -160,7 +163,7 @@ function GateLog() {
             <ChipPicker options={GATE_KINDS.map((k) => ({ value: k, label: GATE_LABEL[k] ?? k }))} value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} scroll />
             <TextField label="Name" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} error={fields.name} />
             <TextField label="Mobile" prefix="+91" value={form.phone} onChangeText={(v) => setForm({ ...form, phone: v })} keyboardType="phone-pad" error={fields.phone} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Purpose" value={form.purpose} onChangeText={(v) => setForm({ ...form, purpose: v })} /></View>
               <View className="flex-1"><TextField label="To meet" value={form.meeting} onChangeText={(v) => setForm({ ...form, meeting: v })} /></View>
             </View>
@@ -174,7 +177,7 @@ function GateLog() {
 
 function LeaveTab() {
   const { can } = useSession();
-  const { data } = useApi<{ leave: Leave[] }>('/v1/team/leave');
+  const { data, error, refresh } = useApi<{ leave: Leave[] }>('/v1/team/leave');
   const { data: adv } = useApi<{ advances: Advance[] }>(can('hrms.manage') ? '/v1/team/advances' : null);
   const { data: staff } = useApi<{ staff: { id: string; name: string }[] }>(can('hrms.manage') ? '/v1/hr/staff' : null);
   const [form, setForm] = useState<{ staffId?: string; fromDate: IsoDate; toDate: IsoDate; kind: string; reason: string } | null>(null);
@@ -195,15 +198,22 @@ function LeaveTab() {
     }
   };
   const nextMonth = addDays(todayIST(), 31).slice(0, 7);
+  const [leave, setLeave] = useState<Leave | null>(null);
+  const cancelLeave = async () => {
+    if (leave && (await run(() => api.del(`/v1/team/leave/${leave.id}`), 'Leave cancelled'))) {
+      invalidate('/v1/team', '/v1/hr');
+      setLeave(null);
+    }
+  };
   return (
     <>
-      <View className="flex-row gap-3">
+      <View className="flex-row gap-2">
         <View className="flex-1"><BigButton compact icon="beach" label="Ask for leave" onPress={() => setForm({ fromDate: addDays(todayIST(), 1), toDate: addDays(todayIST(), 1), kind: 'casual', reason: '' })} /></View>
         {can('hrms.manage') ? <View className="flex-1"><BigButton compact variant="soft" icon="cash-fast" label="Salary advance" onPress={() => setAdvance({ amount: '', month: nextMonth, note: '' })} /></View> : null}
       </View>
-      {!data ? <Loading /> : (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : (
         <Card tag="Leave">
-          {data.leave.length ? data.leave.map((l) => <ListRow key={l.id} icon="beach" title={`${l.name} · ${l.kind}`} subtitle={`${dateLabel(l.fromDate as IsoDate)} → ${dateLabel(l.toDate as IsoDate)}${l.reason ? ` · ${l.reason}` : ''}`} right={<Badge tone={STATUS_TONE[l.status] ?? 'grey'} label={l.status} />} />) : <AppText tone="muted">No leave requests.</AppText>}
+          {data.leave.length ? data.leave.map((l) => <ListRow key={l.id} icon="beach" title={`${l.name} · ${l.kind}`} subtitle={`${dateLabel(l.fromDate as IsoDate)} → ${dateLabel(l.toDate as IsoDate)}${l.reason ? ` · ${l.reason}` : ''}`} right={<Badge tone={STATUS_TONE[l.status] ?? 'grey'} label={LEAVE_WORD[l.status] ?? l.status} />} onPress={(l.status === 'pending' || l.status === 'approved') && l.toDate >= todayIST() ? () => setLeave(l) : undefined} />) : <AppText tone="muted">No leave requests.</AppText>}
         </Card>
       )}
       {adv?.advances.length ? (
@@ -211,11 +221,19 @@ function LeaveTab() {
           {adv.advances.map((a) => <ListRow key={a.id} icon="cash-fast" title={`${a.name} · ${formatINR(a.amountPaise)}`} subtitle={`Cut from ${a.deductMonth} salary${a.note ? ` · ${a.note}` : ''}`} right={<Badge tone={STATUS_TONE[a.status] ?? 'grey'} label={a.status} />} />)}
         </Card>
       ) : null}
+      <Sheet visible={!!leave} onClose={() => setLeave(null)} title={leave ? `${leave.name} · ${leave.kind}` : ''}>
+        {leave ? (
+          <>
+            <AppText>{`${dateLabel(leave.fromDate as IsoDate)} → ${dateLabel(leave.toDate as IsoDate)}`}</AppText>
+            <HoldToConfirm label="Hold to cancel this leave" holdLabel="Keep holding…" icon="close-circle-outline" onConfirm={() => void cancelLeave()} />
+          </>
+        ) : null}
+      </Sheet>
       <Sheet visible={!!form} onClose={() => setForm(null)} title="Leave request">
         {form ? (
           <>
             {staff?.staff.length ? <ChipPicker label="For" options={staff.staff.map((s) => ({ value: s.id, label: s.name }))} value={form.staffId} onChange={(v) => setForm({ ...form, staffId: v })} scroll /> : null}
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><DateField label="From" value={form.fromDate} onChange={(d) => setForm({ ...form, fromDate: d, toDate: form.toDate < d ? d : form.toDate })} /></View>
               <View className="flex-1"><DateField label="To" value={form.toDate} onChange={(d) => setForm({ ...form, toDate: d })} error={fields.toDate} /></View>
             </View>
@@ -229,7 +247,7 @@ function LeaveTab() {
         {advance ? (
           <>
             <ChipPicker label="Staff" options={(staff?.staff ?? []).map((s) => ({ value: s.id, label: s.name }))} value={advance.staffId} onChange={(v) => setAdvance({ ...advance, staffId: v })} scroll error={fields.staffId} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Amount" prefix="₹" value={advance.amount} onChangeText={(v) => setAdvance({ ...advance, amount: v })} keyboardType="decimal-pad" /></View>
               <View className="flex-1"><TextField label="Cut from (YYYY-MM)" value={advance.month} onChangeText={(v) => setAdvance({ ...advance, month: v })} error={fields.deductMonth} /></View>
             </View>
