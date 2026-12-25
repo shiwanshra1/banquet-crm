@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, BigButton, ChipPicker, DateField, EmptyState, Icon, Loading, PressScale, Screen, Segmented, Sheet, TextField, useToast } from '@/components';
-import { color } from '@/theme';
-import { api } from '@/lib/api';
+import { AppText, BigButton, ChipPicker, DateField, EmptyState, Icon, Pending, PressScale, Screen, Segmented, Sheet, TextField, useToast } from '@/components';
+import { color, useTheme } from '@/theme';
+import { api, ApiFail } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -13,23 +13,24 @@ import type { StaffOut, TaskOut } from '@/lib/types';
 
 /** To-do list for the team. Staff see their own; managers see and assign everyone's. Tap the circle to finish. */
 export default function Tasks() {
+  useTheme();
   const { can } = useSession();
   const manager = can('hrms.manage') || can('crm.manage');
   const [status, setStatus] = useState<'open' | 'done'>('open');
   const path = `/v1/hr/tasks?status=${status}`;
-  const { data } = useApi<{ tasks: TaskOut[] }>(path);
+  const { data, error, refresh } = useApi<{ tasks: TaskOut[] }>(path);
   const { data: st } = useApi<{ staff: StaffOut[] }>(can('hrms.manage') ? '/v1/hr/staff' : null);
   const { run, busy } = useSubmit();
   const toast = useToast();
   const [add, setAdd] = useState<{ title: string; staffId?: string; dueDate?: IsoDate } | null>(null);
-  const toggle = async (t: TaskOut) => {
+  const toggle = async (t: TaskOut): Promise<void> => {
     haptic(t.status === 'open' ? 'success' : 'tick');
     try {
       await api.post(`/v1/hr/tasks/${t.id}/${t.status === 'open' ? 'done' : 'open'}`);
       invalidate('/v1/hr');
-      if (t.status === 'open') toast({ message: 'Done!', icon: 'check-circle-outline' });
-    } catch {
-      toast({ message: 'Could not update.', tone: 'error' });
+      if (t.status === 'open') toast({ message: 'Done!', icon: 'check-circle-outline', undo: () => void toggle({ ...t, status: 'done' }) });
+    } catch (e) {
+      toast({ message: e instanceof ApiFail ? e.message : 'Could not update.', tone: 'error' });
     }
   };
   const save = async () => {
@@ -44,9 +45,9 @@ export default function Tasks() {
   return (
     <Screen title="Tasks" footer={manager ? <BigButton icon="plus" label="New task" onPress={() => setAdd({ title: '', dueDate: today })} /> : undefined}>
       <Segmented options={[{ value: 'open', label: 'To do' }, { value: 'done', label: 'Done' }]} value={status} onChange={setStatus} />
-      {!data ? <Loading /> : data.tasks.length ? (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : data.tasks.length ? (
         data.tasks.map((t) => (
-          <View key={t.id} className="flex-row items-center gap-3 rounded-card border border-border bg-surface px-3 py-3">
+          <View key={t.id} className="flex-row items-center gap-2 rounded-card border border-border bg-surface px-4 py-2">
             <PressScale onPress={() => void toggle(t)} accessibilityRole="checkbox" accessibilityState={{ checked: t.status === 'done' }} accessibilityLabel={t.title} className="h-12 w-12 items-center justify-center">
               <Icon name={t.status === 'done' ? 'check-circle' : 'checkbox-blank-circle-outline'} size={30} color={t.status === 'done' ? color.success : color.inkSubtle} />
             </PressScale>
