@@ -53,6 +53,13 @@ export function randomToken(bytes = 24): string {
   return btoa(String.fromCharCode(...r)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/**
+ * A list as one bound value: `... IN ${IN_LIST}` with `list(ids)`. D1 allows at most 100 bound values per
+ * query, so a "?, ?, ?" list breaks on a long rota or a big bill.
+ */
+export const IN_LIST = '(SELECT value FROM json_each(?))';
+export const list = (v: readonly unknown[]) => JSON.stringify(v);
+
 /** Builds "col = ?" SET clauses from an object, skipping undefined values. */
 export function setClause(cols: Record<string, unknown>): { sql: string; args: unknown[] } | null {
   const set = Object.entries(cols).filter(([, v]) => v !== undefined);
@@ -71,10 +78,13 @@ export async function releaseExpiredHolds(db: D1Database, scope?: { spaceId: str
   const now = nowIso();
   const where = scope ? ' AND space_id = ? AND date = ?' : '';
   const args = scope ? [now, scope.spaceId, scope.date] : [now];
-  const expired = await all<{ id: string }>(db, `SELECT id FROM bookings WHERE status = 'hold' AND hold_expires_at <= ?${where}`, ...args);
+  // A hold the client has already paid for is never thrown away by the clock.
+  const expired = await all<{ id: string; org_id: string; title: string; date: string; lead_id: string | null }>(db, `SELECT id, org_id, title, date, lead_id FROM bookings WHERE status = 'hold' AND hold_expires_at <= ?${where} AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id = bookings.id) LIMIT 100`, ...args);
   if (!expired.length) return 0;
-  const stmts = expired.flatMap(({ id }) => [
-    db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ? AND status = 'hold'").bind(id),
+  const stmts = expired.flatMap(({ id, org_id, title, date, lead_id }) => [
+    audit(db, { orgId: org_id, uid: 'system', action: 'hold_expired', entity: 'booking', entityId: id, summary: `The hold for ${title} (${date}) ran out and the date is free again` }),
+    ...(lead_id ? [db.prepare("UPDATE leads SET stage = 'contacted', updated_at = ? WHERE id = ? AND stage = 'hold'").bind(now, lead_id)] : []),
+    db.prepare("UPDATE bookings SET status = 'cancelled', cancel_reason = 'Hold ran out' WHERE id = ? AND status = 'hold'").bind(id),
     db.prepare('DELETE FROM booking_slots WHERE booking_id = ?').bind(id),
   ]);
   await db.batch(stmts);
