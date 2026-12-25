@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { computeQuote, EVENT_TYPES, SLOTS, todayIST, type IsoDate } from '@atithi/shared';
 import { AppText, BigButton, Card, ChipPicker, DateField, Divider, Icon, KeyValue, RollingNumber, Screen, Segmented, Sheet, SlideToConfirm, TextField } from '@/components';
-import { color, pastel } from '@/theme';
+import { color, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { EVENT_LABEL, formatINR, paiseToInput, rupeesToPaise, SLOT_LABEL } from '@/lib/format';
@@ -15,6 +15,7 @@ type Ev = (typeof EVENT_TYPES)[number];
 
 /** Hold or confirm a date. Live quote with GST; the server refuses double bookings (409 → shown here). */
 export default function NewBooking() {
+  useTheme();
   const p = useLocalSearchParams<{ date?: string; slot?: string; spaceId?: string; leadId?: string }>();
   const { data: sp } = useApi<{ spaces: Space[] }>('/v1/org/spaces');
   const { data: od } = useApi<{ org: OrgDetail }>('/v1/org');
@@ -120,7 +121,7 @@ export default function NewBooking() {
       <TextField label="Client name" value={clientName} onChangeText={setClientName} error={err.clientName ?? fields.clientName} />
       <TextField label="Client mobile" value={clientPhone} onChangeText={setClientPhone} keyboardType="phone-pad" prefix="+91" error={err.clientPhone ?? fields.clientPhone} />
       <ChipPicker label="Event" options={EVENT_TYPES.map((v) => ({ value: v, label: EVENT_LABEL[v]! }))} value={eventType} onChange={setEventType} scroll />
-      <View className="flex-row gap-3">
+      <View className="flex-row gap-2">
         <View className="flex-1">
           <TextField label="Guests" value={guests} onChangeText={setGuests} keyboardType="number-pad" error={err.guests ?? fields.guests} />
         </View>
@@ -129,8 +130,8 @@ export default function NewBooking() {
         </View>
       </View>
       {price && price.suggestedPlatePaise !== rupeesToPaise(plate) ? (
-        <Card green>
-          <View className="flex-row items-center gap-3">
+        <Card quiet>
+          <View className="flex-row items-center gap-2">
             <Icon name="lightbulb-on-outline" size={24} color={color.success} />
             <View className="flex-1">
               <AppText weight="bold">Suggested {formatINR(price.suggestedPlatePaise)} per plate</AppText>
@@ -167,7 +168,7 @@ export default function NewBooking() {
           </View>
         ))}
       </Card>
-      <Card title="Quote" green>
+      <Card title="Quote" quiet>
         <KeyValue k={`Food (${Number(guests) || 0} × ${formatINR(rupeesToPaise(plate) ?? 0)})`} v={formatINR(quote.plates)} />
         {quote.rent ? <KeyValue k="Hall rent" v={formatINR(quote.rent)} /> : null}
         {quote.addons ? <KeyValue k="Add-ons" v={formatINR(quote.addons)} /> : null}
@@ -181,7 +182,7 @@ export default function NewBooking() {
       </Card>
       <TextField label="Notes" value={notes} onChangeText={setNotes} multiline />
       <Sheet visible={!!clash} onClose={() => setClash(null)} title="This slot is taken">
-        <View className="flex-row items-center gap-3 rounded-tile p-3" style={{ backgroundColor: pastel.dangerSoft }}>
+        <View className="flex-row items-center gap-2 rounded-tile p-4" style={{ backgroundColor: color.dangerSoft }}>
           <Icon name="calendar-remove" size={28} color={color.danger} />
           <AppText className="flex-1">
             {space?.name} on {date} ({SLOT_LABEL[slot]}) already has <AppText weight="bold">{clash?.title}</AppText> ({clash?.status === 'hold' ? 'on hold' : 'confirmed'}).
