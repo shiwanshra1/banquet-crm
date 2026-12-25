@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Linking, Share, View } from 'react-native';
 import { addDays, todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, DateField, Divider, ListRow, Loading, Screen, Segmented, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, DateField, Divider, ListRow, Pending, Screen, Segmented, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { useSubmit } from '@/lib/useSubmit';
@@ -22,7 +22,7 @@ export default function ImportExport() {
 }
 
 function ImportTab() {
-  const { data } = useApi<{ templates: Template[] }>('/v1/io/import/templates');
+  const { data, error, refresh } = useApi<{ templates: Template[] }>('/v1/io/import/templates');
   const [kind, setKind] = useState<string>();
   const [text, setText] = useState('');
   const [res, setRes] = useState<Result | null>(null);
@@ -39,7 +39,7 @@ function ImportTab() {
       }
     }
   };
-  if (!data) return <Loading />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['tiles', 'list']} />;
   return (
     <>
       <ChipPicker label="What are you importing?" options={data.templates.map((x) => ({ value: x.kind, label: x.title }))} value={kind} onChange={(v) => { setKind(v); setRes(null); }} scroll />
@@ -50,12 +50,12 @@ function ImportTab() {
               {t.columns.map((c) => <Badge key={c.label} tone={c.required ? 'blue' : 'grey'} label={`${c.label}${c.required ? ' *' : ''}`} />)}
             </View>
             <AppText variant="caption" tone="muted" className="mt-2">Example row: {t.columns.map((c) => c.example).join(' | ')}</AppText>
-            <View className="mt-3"><BigButton compact variant="soft" icon="share-variant" label="Send the template to my email / WhatsApp" onPress={() => void Share.share({ message: t.tsv })} /></View>
+            <View className="mt-2"><BigButton compact variant="soft" icon="share-variant" label="Send the template to my email / WhatsApp" onPress={() => void Share.share({ message: t.tsv })} /></View>
           </Card>
           <TextField label="Paste rows here (from Excel or Google Sheets)" value={text} onChangeText={(v) => { setText(v); setRes(null); }} multiline numberOfLines={8} style={{ minHeight: 160, textAlignVertical: 'top', fontFamily: 'monospace', fontSize: 12 }} placeholder={t.tsv} />
           <AppText variant="caption" tone="muted">In Excel, select the rows including the heading row, copy, then long-press above and Paste.</AppText>
           {res ? (
-            <Card tag={res.dryRun ? 'Check' : 'Done'} green={!res.errors.length}>
+            <Card tag={res.dryRun ? 'Check' : 'Done'} quiet={!res.errors.length}>
               <AppText weight="bold">{res.dryRun ? `${res.ok ?? 0} of ${res.rows} rows are fine` : `${res.added ?? 0} added`}</AppText>
               {res.errors.slice(0, 20).map((e, i) => <AppText key={i} variant="caption" tone="danger">Row {e.row}: {e.message}</AppText>)}
               {res.errors.length > 20 ? <AppText variant="caption" tone="danger">…and {res.errors.length - 20} more</AppText> : null}
@@ -73,7 +73,8 @@ function ImportTab() {
 }
 
 function ExportTab() {
-  const { data } = useApi<{ kinds: { kind: string; title: string }[] }>('/v1/io/export/kinds');
+  useTheme();
+  const { data, error, refresh } = useApi<{ kinds: { kind: string; title: string }[] }>('/v1/io/export/kinds');
   const [from, setFrom] = useState<IsoDate>(addDays(todayIST(), -30));
   const [to, setTo] = useState<IsoDate>(todayIST());
   const { run, busy } = useSubmit();
@@ -81,10 +82,10 @@ function ExportTab() {
     const r = await run(() => api.post<{ url: string }>('/v1/io/export/token', { kind, from, to, month: to.slice(0, 7) }));
     if (r) void Linking.openURL(r.url);
   };
-  if (!data) return <Loading />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['tiles', 'list']} />;
   return (
     <>
-      <View className="flex-row gap-3">
+      <View className="flex-row gap-2">
         <View className="flex-1"><DateField label="From" value={from} onChange={setFrom} allowPast /></View>
         <View className="flex-1"><DateField label="To" value={to} onChange={setTo} allowPast /></View>
       </View>
@@ -92,7 +93,7 @@ function ExportTab() {
         {data.kinds.map((k, i) => (
           <View key={k.kind}>
             {i ? <Divider /> : null}
-            <ListRow icon="file-excel-outline" iconBg={pastel.leafSoft} iconColor={pastel.leafText} title={k.title} subtitle="Opens as a CSV file for Excel" onPress={busy ? undefined : () => void open(k.kind)} />
+            <ListRow icon="file-excel-outline" iconBg={color.successSoft} iconColor={color.success} title={k.title} subtitle="Opens as a CSV file for Excel" onPress={busy ? undefined : () => void open(k.kind)} />
           </View>
         ))}
       </Card>
