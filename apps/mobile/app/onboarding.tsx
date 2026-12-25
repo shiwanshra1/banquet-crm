@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import { SPACE_TYPES, type VenueType } from '@atithi/shared';
 import { AppText, BigButton, Card, ChipPicker, Icon, IconTile, Screen, SlideToConfirm, TextField, useShake } from '@/components';
-import { color } from '@/theme';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { formatINR, rupeesToPaise } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -27,6 +27,7 @@ interface SpaceDraft {
 
 /** Step-by-step property setup: details → spaces → checklist (PRD §1A). */
 export default function Onboarding() {
+  useTheme();
   const { reload } = useSession();
   const { run, fields } = useSubmit();
   const { style: shakeStyle, shake } = useShake();
@@ -81,7 +82,7 @@ export default function Onboarding() {
   const dots = (
     <View className="flex-row justify-center gap-2">
       {[1, 2, 3].map((i) => (
-        <View key={i} className={`h-2 rounded-chip ${i <= step ? 'bg-primary' : 'bg-border'}`} style={{ width: i === step ? 28 : 8 }} />
+        <View key={i} className={`h-2 rounded-chip ${i <= step ? 'bg-primary-fill' : 'bg-border'}`} style={{ width: i === step ? 28 : 8 }} />
       ))}
     </View>
   );
@@ -92,13 +93,13 @@ export default function Onboarding() {
         <AppText variant="headline" weight="bold">
           How do you want to start?
         </AppText>
-        <View className="flex-row gap-3">
+        <View className="flex-row gap-2">
           <IconTile icon="store-plus-outline" label="Set up my property" onPress={() => setStep(1)} testID="create" />
           <IconTile icon="account-key-outline" label="Join a property" onPress={() => router.push('/join')} testID="join" />
         </View>
-        <Card green>
+        <Card quiet>
           <AppText variant="caption" tone="muted">
-            Owners set up the property once. Staff join with a 6-letter code the owner shares from More → Team.
+            Owners set up the property once. Staff join with a 6-letter code the owner shares from Menu, Logins & roles.
           </AppText>
         </Card>
       </Screen>
@@ -120,7 +121,7 @@ export default function Onboarding() {
             <TextField label="Property name" value={name} onChangeText={setName} placeholder="e.g. Shagun Banquets" error={err.name ?? fields.name} />
             <TextField label="City" value={city} onChangeText={setCity} placeholder="e.g. Lucknow" error={err.city ?? fields.city} />
             <TextField label="Phone (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" error={fields.phone} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1">
                 <TextField label="GSTIN (optional)" value={gstin} onChangeText={setGstin} autoCapitalize="characters" maxLength={15} error={err.gstin ?? fields.gstin} />
               </View>
@@ -135,11 +136,11 @@ export default function Onboarding() {
           <>
             <AppText tone="muted">Add each hall, lawn or area you book separately. You can add more later.</AppText>
             {spaces.map((s, i) => (
-              <Card key={i} tag={`Space ${String(i + 1).padStart(2, '0')}`} green>
-                <View className="gap-3">
+              <Card key={i} tag={`Space ${String(i + 1).padStart(2, '0')}`} quiet>
+                <View className="gap-2">
                   <TextField label="Name" value={s.name} onChangeText={(v) => setSpaces(spaces.map((x, j) => (j === i ? { ...x, name: v } : x)))} error={err[`space${i}`]} />
                   <ChipPicker options={SPACE_TYPES.map((t) => ({ value: t, label: SPACE_LABEL[t] }))} value={s.type} onChange={(v) => setSpaces(spaces.map((x, j) => (j === i ? { ...x, type: v } : x)))} scroll />
-                  <View className="flex-row gap-3">
+                  <View className="flex-row gap-2">
                     <View className="flex-1">
                       <TextField label="Max guests" value={s.capacityMax} onChangeText={(v) => setSpaces(spaces.map((x, j) => (j === i ? { ...x, capacityMax: v } : x)))} keyboardType="number-pad" />
                     </View>
@@ -155,13 +156,13 @@ export default function Onboarding() {
           </>
         ) : null}
         {step === 3 ? (
-          <Card title={name} tag={`${VENUES.find((v) => v.value === venueType)?.label ?? ''} · ${city}`} green>
+          <Card title={name} tag={`${VENUES.find((v) => v.value === venueType)?.label ?? ''} · ${city}`} quiet>
             {[
               ['GST', gstin ? `${gstin.toUpperCase()} · ${gst}%` : `${gst}% (no GSTIN yet)`],
               ['UPI', upi || 'Not set — add later for QR payments'],
               ...spaces.map((s) => [s.name, `${s.capacityMax} guests · ${formatINR(rupeesToPaise(s.plate) ?? 0)}/plate`]),
             ].map(([k, v]) => (
-              <View key={k} className="flex-row items-center gap-3 py-2">
+              <View key={k} className="flex-row items-center gap-2 py-2">
                 <Icon name="check-circle" size={22} color={color.success} />
                 <View className="flex-1">
                   <AppText weight="medium">{k}</AppText>
