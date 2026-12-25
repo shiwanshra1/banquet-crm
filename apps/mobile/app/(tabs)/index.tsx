@@ -1,162 +1,132 @@
-import { View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
-import { ScrollView, RefreshControl } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
-import { AppText, Badge, BigButton, Card, CurvedHeader, IconTile, EmptyState, ErrorBanner, HeaderIcon, Icon, ListRow, Loading, SectionHeader, StatTile, StatusBadge } from '@/components';
-import { color, pastel } from '@/theme';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppText, ErrorBanner, Icon, Pending, PressScale, PullScroll, SceneHeader, type IconName } from '@/components';
+import { color, elevation, useTheme } from '@/theme';
 import { useT } from '@/i18n/context';
 import { useAuth } from '@/lib/auth';
 import { useSession } from '@/lib/session';
 import { useApi } from '@/lib/store';
-import { dateLabel, formatINRShort, greeting, relDay, SLOT_LABEL, timeLeft } from '@/lib/format';
-import type { Dashboard, EventCard, MyDay } from '@/lib/types';
+import { dateLabel, formatINRShort, greeting, relDay, SLOT_LABEL } from '@/lib/format';
+import { hhmm } from '@/lib/labels3';
+import type { Dashboard, MyDay, Waiting } from '@/lib/types';
 
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+interface Slide { key: string; icon: IconName; tag: string; big: string; small: string; path: string }
 
-/** For anyone with a staff profile: check in/out, next shift, my tasks. */
-function MyDayCard() {
-  const { data } = useApi<MyDay>('/v1/hr/me');
-  if (!data?.staff) return null;
-  const t = data.today;
-  const next = data.shifts[0];
+/** One line, one tap: 56 tall, never wraps. */
+function Slim({ icon, title, right, tone = 'blue', onPress, testID }: { icon: IconName; title: string; right?: string; tone?: 'blue' | 'now'; onPress: () => void; testID?: string }) {
+  useTheme();
+  const now = tone === 'now';
   return (
-    <Card tag="My day" title={t ? (t.checkOutAt ? `Done for today · ${hhmm(t.checkOutAt)}` : `Checked in at ${hhmm(t.checkInAt)}`) : 'Not checked in yet'} green={!!t}>
-      {next ? <AppText variant="caption" tone="muted">Next shift: {relDay(next.date)} {next.startTime}–{next.endTime}{next.bookingTitle ? ` · ${next.bookingTitle}` : ''}{next.roleNote ? ` · ${next.roleNote}` : ''}</AppText> : null}
-      <View className="mt-3 flex-row gap-3">
-        {!t?.checkOutAt ? <View className="flex-1"><BigButton compact icon={t ? 'logout-variant' : 'login-variant'} label={t ? 'Check out' : 'Check in'} onPress={() => router.push('/checkin')} /></View> : null}
-        <View className="flex-1"><BigButton compact variant="soft" icon="checkbox-marked-outline" label={`Tasks${data.tasks.length ? ` (${data.tasks.length})` : ''}`} onPress={() => router.push('/tasks')} /></View>
+    <PressScale testID={testID} onPress={onPress} tick scale={0.98} accessibilityRole="button" className="flex-row items-center gap-2 rounded-tile border border-border bg-surface px-4" style={[{ minHeight: 56 }, elevation.card]}>
+      <View className={`h-10 w-10 items-center justify-center rounded-tile ${now ? 'bg-warning-soft' : 'bg-primary-soft'}`}>
+        <Icon name={icon} size={22} color={now ? color.warning : color.primary} />
       </View>
-    </Card>
+      <AppText weight="medium" className="flex-1" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{title}</AppText>
+      {right ? <AppText variant="caption" tone="muted">{right}</AppText> : null}
+      <Icon name="chevron-right" size={22} color={color.inkSubtle} />
+    </PressScale>
   );
 }
 
-function EventRow({ e, money }: { e: EventCard; money: boolean }) {
-  return (
-    <ListRow
-      icon={e.slot === 'morning' ? 'weather-sunny' : e.slot === 'evening' ? 'weather-night' : 'calendar-blank'}
-      iconBg={e.status === 'hold' ? pastel.sun : pastel.blueSoft}
-      iconColor={e.status === 'hold' ? pastel.amber : pastel.blueText}
-      title={e.title}
-      subtitle={`${relDay(e.date)} · ${SLOT_LABEL[e.slot]} · ${e.spaceName ?? ''} · ${e.guests} pax${e.status === 'hold' && e.holdExpiresAt ? ` · hold ${timeLeft(e.holdExpiresAt)}` : ''}`}
-      right={money && e.duePaise ? <AppText variant="caption" weight="bold" tone="warning">{formatINRShort(e.duePaise)} due</AppText> : <StatusBadge status={e.status} />}
-      onPress={() => router.push(`/booking/${e.id}`)}
-    />
-  );
-}
-
-/** Home: today first, then money, leads and stock — each block only for roles that can see it. */
+/**
+ * Home: the hotel itself in the sky of the moment, one card to swipe through today's facts, and today's
+ * work as one-line cards. Nothing that already has a tab, and no setup chores.
+ */
 export default function Home() {
+  useTheme();
   const { t } = useT();
   const { user } = useAuth();
   const { org, can } = useSession();
-  const { data, error, loading, refreshing, refresh } = useApi<Dashboard>(org ? '/v1/dashboard' : null);
-  const money = can('money.view');
+  const { width } = useWindowDimensions();
+  const { data, error, refreshing, refresh } = useApi<Dashboard>(org ? '/v1/dashboard' : null);
+  const { data: my, refresh: refreshMy } = useApi<MyDay>(org && can('self.service') ? '/v1/hr/me' : null);
+  const [page, setPage] = useState(0);
+  const [seen, setSeen] = useState<string | null>(null);
+  const waiting = useMemo(() => data?.waiting ?? [], [data]);
+  const stamp = waiting.map((w) => `${w.key}:${w.count}`).join('|');
+  useEffect(() => {
+    void AsyncStorage.getItem(`bell:${org?.id}`).then((v) => setSeen(v ?? ''));
+  }, [org?.id, stamp]);
   const first = (user?.name ?? '').split(' ')[0];
+
+  const slides = useMemo<Slide[]>(() => {
+    if (!data) return [];
+    const out: Slide[] = [];
+    if (my?.staff && my.next !== 'done')
+      out.push({ key: 'me', icon: my.next === 'in' ? 'login-variant' : 'logout-variant', tag: 'My day', big: my.next === 'in' ? 'Check in' : `In since ${hhmm(my.today?.checkInAt)}`, small: my.shifts[0] ? `${relDay(my.shifts[0].date)} ${my.shifts[0].startTime}–${my.shifts[0].endTime}` : my.next === 'in' ? 'Type the code from your manager' : 'Tap to check out', path: '/checkin' });
+    if (can('events.view')) {
+      const e = data.todayEvents[0] ?? data.weekEvents[0];
+      out.push({ key: 'event', icon: 'calendar-star', tag: dateLabel(data.today as never), big: data.todayEvents.length ? `${data.todayEvents.length} ${data.todayEvents.length > 1 ? 'events' : 'event'} today` : 'No events today', small: e ? `${e.title} · ${relDay(e.date)} · ${SLOT_LABEL[e.slot]} · ${e.guests} guests` : 'Nothing booked in the next 7 days', path: e ? `/booking/${e.id}` : '/calendar' });
+    }
+    if (data.rooms && (can('rooms.manage') || can('housekeeping.use') || can('reports.view')))
+      out.push({ key: 'rooms', icon: 'bed-outline', tag: 'Rooms tonight', big: `${data.rooms.inHouse} of ${data.rooms.total} taken`, small: `${data.rooms.arrivals} arriving · ${data.rooms.departures} leaving`, path: can('rooms.manage') ? '/rooms' : can('housekeeping.use') ? '/housekeeping' : '/command' });
+    if (data.money)
+      out.push({ key: 'money', icon: 'cash-check', tag: 'Event money this month', big: formatINRShort(data.money.collectedThisMonthPaise), small: data.money.overdueBookings ? `${formatINRShort(data.money.overduePaise)} overdue on ${data.money.overdueBookings} ${data.money.overdueBookings > 1 ? 'events' : 'event'}` : `${formatINRShort(data.money.dueThisWeekPaise)} due in 7 days`, path: can('reports.view') ? '/reports' : '/calendar' });
+    if (!out.length) out.push({ key: 'day', icon: 'calendar-today', tag: dateLabel(data.today as never), big: waiting.length ? 'Your work for today' : 'All clear today', small: waiting[0]?.title ?? 'New work will show here', path: waiting[0]?.path ?? '/tasks' });
+    return out;
+  }, [data, my, can, waiting]);
+
+  const tips = useMemo<{ icon: IconName; title: string; path: string }[]>(() => {
+    if (!data) return [];
+    const out: { icon: IconName; title: string; path: string }[] = [];
+    if (can('crm.manage') && !data.weekEvents.length && !data.todayEvents.length && data.leads?.open) out.push({ icon: 'lightbulb-on-outline', title: `Quiet week: call your ${data.leads.open} open leads`, path: '/leads' });
+    if (data.rooms && data.rooms.total && can('reports.view') && data.rooms.inHouse / data.rooms.total < 0.4) out.push({ icon: 'lightbulb-on-outline', title: 'Rooms are quiet: check the suggested rate', path: '/insights' });
+    return out;
+  }, [data, can]);
+
+  const cardW = Math.min(width, 720) - 32;
   return (
-    <View className="flex-1 bg-background">
-      <ScrollView contentContainerStyle={{ paddingBottom: 140 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[color.primaryFill]} />}>
-        <CurvedHeader greeting={`${t(greeting() as 'greet.morning')}${first ? `, ${first}` : ''}`} place={org ? `${org.name} · ${org.city}` : undefined} onMenu={() => router.push('/menu')} right={<HeaderIcon icon="cog-outline" label="Settings" onPress={() => router.push('/settings')} />}>
+    <View className="flex-1 bg-background" testID="home">
+      <PullScroll contentContainerStyle={{ paddingBottom: 140 }} refreshing={refreshing} onRefresh={() => { refresh(); refreshMy(); }}>
+        <SceneHeader
+          greeting={`${t(greeting() as 'greet.morning')}${first ? `, ${first}` : ''}`}
+          place={org ? `${org.name} · ${org.city}` : undefined}
+          occupancy={data?.rooms?.total ? data.rooms.inHouse / data.rooms.total : 0}
+          event={!!data?.todayEvents.length}
+          bell={!!stamp && seen !== null && seen !== stamp}
+          onMenu={() => router.push('/menu')}
+          onSearch={() => router.push('/search')}
+          onBell={() => router.push('/inbox')}
+        >
           {data ? (
-            <View className="flex-row items-center gap-3 rounded-card bg-surface p-4" style={{ elevation: 2 }}>
-              <View className="h-12 w-12 items-center justify-center rounded-tile bg-primary-soft">
-                <Icon name="calendar-star" size={26} color={color.primary} />
-              </View>
-              <View className="flex-1">
-                <AppText variant="caption" tone="muted">
-                  {dateLabel(data.today, true)}
-                </AppText>
-                <AppText variant="bodyLg" weight="bold">
-                  {data.todayEvents.length ? `${data.todayEvents.length} event${data.todayEvents.length > 1 ? 's' : ''} today` : 'No events today'}
-                </AppText>
-              </View>
-              {data.holdsExpiringSoon ? <Badge tone="sun" icon="timer-sand" label={`${data.holdsExpiringSoon} hold${data.holdsExpiringSoon > 1 ? 's' : ''} expiring`} /> : null}
-            </View>
-          ) : null}
-        </CurvedHeader>
-        <View className="gap-5 px-4">
-          <ErrorBanner error={error} onRetry={refresh} />
-          {loading && !data ? <Loading /> : null}
-          {can('self.service') ? <MyDayCard /> : null}
-          {can('reports.view') || can('approvals.manage') || can('enquiry.log') ? (
-            <View className="flex-row gap-3">
-              {can('reports.view') || can('approvals.manage') ? <IconTile icon="view-dashboard-outline" label="Command centre" onPress={() => router.push('/command')} /> : null}
-              {can('enquiry.log') ? <IconTile icon="phone-in-talk-outline" label="Enquiries" onPress={() => router.push('/enquiries')} /> : null}
-              {can('approvals.manage') ? <IconTile icon="check-decagram-outline" label="Approvals" onPress={() => router.push('/approvals')} /> : can('housekeeping.use') ? <IconTile icon="broom" label="Housekeeping" onPress={() => router.push('/housekeeping')} /> : null}
-            </View>
-          ) : null}
-          {can('pos.use') || can('rooms.manage') || can('hrms.manage') || can('reports.view') ? (
-            <View className="flex-row gap-3">
-              {can('pos.use') && org?.venueType !== 'banquet' ? <IconTile icon="coffee-outline" label="Cafe" onPress={() => router.push('/cafe')} /> : null}
-              {can('rooms.manage') && (org?.venueType === 'hotel' || org?.venueType === 'unified') ? <IconTile icon="bed-outline" label="Rooms" onPress={() => router.push('/rooms')} /> : null}
-              {can('hrms.manage') ? <IconTile icon="account-hard-hat-outline" label="Staff" onPress={() => router.push('/hr')} /> : null}
-              {can('reports.view') ? <IconTile icon="chart-box-outline" label="Reports" onPress={() => router.push('/reports')} /> : null}
-            </View>
-          ) : null}
-          {data ? (
-            <>
-              {data.todayEvents.length ? (
-                <Animated.View entering={FadeInDown.springify().damping(18)}>
-                  <Card tag="01 · Today" title="Happening today" green>
-                    {data.todayEvents.map((e) => <EventRow key={e.id} e={e} money={money} />)}
-                  </Card>
-                </Animated.View>
-              ) : null}
-              {data.money ? (
-                <Animated.View entering={FadeInDown.delay(60).springify().damping(18)} className="gap-3">
-                  <SectionHeader n={2} title="Money" />
-                  <View className="flex-row gap-3">
-                    <StatTile icon="cash-check" tone="green" label="Collected this month" value={formatINRShort(data.money.collectedThisMonthPaise)} />
-                    <StatTile icon="cash-clock" tone="peach" label="Due in 7 days" value={formatINRShort(data.money.dueThisWeekPaise)} />
-                  </View>
-                  {data.money.overdueBookings ? (
-                    <Card>
-                      <View className="flex-row items-center gap-3">
-                        <Icon name="alert-circle-outline" size={24} color={color.danger} />
-                        <AppText className="flex-1">
-                          <AppText weight="bold" tone="danger">{formatINRShort(data.money.overduePaise)} overdue</AppText> across {data.money.overdueBookings} booking{data.money.overdueBookings > 1 ? 's' : ''}
-                        </AppText>
-                      </View>
-                    </Card>
-                  ) : null}
-                </Animated.View>
-              ) : null}
-              {data.leads ? (
-                <Animated.View entering={FadeInDown.delay(120).springify().damping(18)} className="gap-3">
-                  <SectionHeader n={3} title="Leads" action={t('common.explore')} onAction={() => router.push('/leads')} />
-                  <View className="flex-row gap-3">
-                    <StatTile icon="account-alert-outline" tone="blue" label="New — call them" value={String(data.leads.new)} sub={`${data.leads.open} open in total`} onPress={() => router.push('/leads')} />
-                    <StatTile icon="trophy-outline" tone="green" label="Won in 30 days" value={String(data.leads.won30)} sub={data.leads.won30 + data.leads.lost30 ? `${Math.round((data.leads.won30 / (data.leads.won30 + data.leads.lost30)) * 100)}% win rate` : 'No results yet'} />
-                  </View>
-                </Animated.View>
-              ) : null}
-              <Animated.View entering={FadeInDown.delay(180).springify().damping(18)} className="gap-3">
-                <SectionHeader n={4} title="Next 7 days" action={t('common.explore')} onAction={() => router.push('/calendar')} />
-                {data.weekEvents.length ? (
-                  <Card>{data.weekEvents.slice(0, 8).map((e) => <EventRow key={e.id} e={e} money={money} />)}</Card>
-                ) : (
-                  <EmptyState icon="calendar-blank-outline" title="A quiet week" body="No events booked in the next 7 days." action={can('crm.manage') ? 'New booking' : undefined} onAction={() => router.push('/booking/new')} />
-                )}
-              </Animated.View>
-              {data.stock ? (
-                <Card onPress={() => router.push('/stock')}>
-                  <View className="flex-row items-center gap-3">
-                    <View className="h-11 w-11 items-center justify-center rounded-tile" style={{ backgroundColor: data.stock.lowItems ? pastel.peach : pastel.leafSoft }}>
-                      <Icon name={data.stock.lowItems ? 'package-variant' : 'package-variant-closed-check'} size={24} color={data.stock.lowItems ? pastel.amber : pastel.leafText} />
+            <View className="overflow-hidden rounded-card bg-surface" style={{ elevation: 4 }}>
+              <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / cardW))}>
+                {slides.map((s) => (
+                  <PressScale key={s.key} testID={`slide-${s.key}`} onPress={() => router.push(s.path as never)} tick scale={0.98} accessibilityRole="button" className="flex-row items-center gap-4 p-4" style={{ width: cardW, minHeight: 104 }}>
+                    <View className="h-14 w-14 items-center justify-center rounded-tile bg-primary-soft">
+                      <Icon name={s.icon} size={30} color={color.primary} />
                     </View>
                     <View className="flex-1">
-                      <AppText weight="bold">{data.stock.lowItems ? `${data.stock.lowItems} item${data.stock.lowItems > 1 ? 's' : ''} running low` : 'Stock looks fine'}</AppText>
-                      <AppText variant="caption" tone="muted">
-                        Tap to see what to buy for upcoming events
-                      </AppText>
+                      <AppText variant="caption" tone="muted" numberOfLines={1}>{s.tag}</AppText>
+                      <AppText variant="title" weight="bold" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} tabular>{s.big}</AppText>
+                      <AppText variant="caption" tone="muted" numberOfLines={1}>{s.small}</AppText>
                     </View>
-                    <Icon name="chevron-right" size={22} color={color.inkSubtle} />
-                  </View>
-                </Card>
+                  </PressScale>
+                ))}
+              </ScrollView>
+              {slides.length > 1 ? (
+                <View className="flex-row justify-center gap-1 pb-2" accessible accessibilityLabel={`${page + 1} / ${slides.length}`}>
+                  {slides.map((s, i) => <View key={s.key} className={`h-1.5 rounded-chip ${i === page ? 'w-4 bg-action' : 'w-1.5 bg-border'}`} />)}
+                </View>
               ) : null}
-            </>
+            </View>
           ) : null}
+        </SceneHeader>
+        <View className="gap-2 px-4 pt-4">
+          <ErrorBanner error={data ? error : null} onRetry={refresh} />
+          {!data ? <Pending error={error} onRetry={refresh} shape={['hero', 'list']} /> : (
+            <>
+              <AppText variant="bodyLg" weight="bold" className="pt-2">{waiting.length ? 'Today' : 'All clear for today'}</AppText>
+              {waiting.slice(0, 5).map((w: Waiting) => <Slim key={w.key} testID={`wait-${w.key}`} icon={w.icon as IconName} title={w.title} tone={w.level === 'now' ? 'now' : 'blue'} onPress={() => router.push(w.path as never)} />)}
+              {waiting.length > 5 ? <Slim icon="dots-horizontal" title={`${waiting.length - 5} more`} onPress={() => router.push('/inbox')} /> : null}
+              {tips.length ? <AppText variant="bodyLg" weight="bold" className="pt-4">Suggestions</AppText> : null}
+              {tips.slice(0, 2).map((x) => <Slim key={x.title} icon={x.icon} title={x.title} onPress={() => router.push(x.path as never)} />)}
+            </>
+          )}
         </View>
-      </ScrollView>
+      </PullScroll>
     </View>
   );
 }
