@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, Icon, KeyValue, Loading, PressScale, Screen, Sheet, TextField } from '@/components';
-import { color } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, Icon, KeyValue, Pending, PressScale, Screen, Sheet, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -18,8 +18,9 @@ const KINDS = [
 
 /** Menu packages with per-plate recipes: drive stock reservations, kitchen sheets and food-cost %. */
 export default function Packages() {
+  useTheme();
   const { can } = useSession();
-  const { data } = useApi<{ packages: PackageOut[] }>('/v1/inventory/packages');
+  const { data, error, refresh } = useApi<{ packages: PackageOut[] }>('/v1/inventory/packages');
   const { data: it } = useApi<{ items: StockRow[] }>('/v1/inventory/items?days=7');
   const { run, busy } = useSubmit();
   const [edit, setEdit] = useState<{ id?: string; name: string; kind: (typeof KINDS)[number]['value']; plate: string; lines: Record<string, string> } | null>(null);
@@ -35,7 +36,7 @@ export default function Packages() {
       setEdit(null);
     }
   };
-  if (!data) return <Screen title="Menus & recipes"><Loading /></Screen>;
+  if (!data) return <Screen title="Menus & recipes"><Pending error={error} onRetry={refresh} shape={['list']} /></Screen>;
   const cost = edit ? Object.entries(edit.lines).reduce((s, [id, v]) => s + (Number(v) || 0) * (items.find((i) => i.itemId === id)?.costPaise ?? 0), 0) : 0;
   return (
     <Screen title="Menus & recipes" footer={can('inventory.manage') ? <BigButton icon="plus" label="New menu" onPress={() => open()} /> : undefined}>
@@ -56,7 +57,7 @@ export default function Packages() {
             <TextField label="Price per plate" prefix="₹" value={edit.plate} onChangeText={(v) => setEdit({ ...edit, plate: v })} keyboardType="decimal-pad" />
             <AppText variant="label" weight="bold">Raw material per plate</AppText>
             {items.map((i) => (
-              <View key={i.itemId} className="flex-row items-center gap-3">
+              <View key={i.itemId} className="flex-row items-center gap-2">
                 <AppText className="flex-1">{i.name}</AppText>
                 <View style={{ width: 130 }}>
                   <TextField label={UNIT_LABEL[i.unit]!} value={edit.lines[i.itemId] ?? ''} onChangeText={(v) => setEdit({ ...edit, lines: { ...edit.lines, [i.itemId]: v } })} keyboardType="decimal-pad" placeholder="0" />
