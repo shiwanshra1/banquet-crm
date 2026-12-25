@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
-  DIETS, ITEM_CATEGORIES, PAY_TYPES, UNITS, addDays, headerIndex, monthRange, parseTable, toCsv, todayIST, type Permission,
+  DIETS, EVENT_TYPES, ITEM_CATEGORIES, PAY_TYPES, UNITS, addDays, headerIndex, monthRange, parseTable, readDate, toCsv, todayIST, type Permission,
 } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, audit, first, newId, nowIso, randomToken, sha256 } from '../lib/db';
@@ -19,7 +19,7 @@ export const io = new Hono<AppEnv>();
 io.use('*', requireOrg);
 
 // ── Import ────────────────────────────────────────────────────────────────
-type Key = 'room_no' | 'floor' | 'room_type' | 'rate' | 'name' | 'phone' | 'job' | 'department' | 'pay_type' | 'pay' | 'joined_on' | 'category' | 'unit' | 'cost' | 'reorder_at' | 'opening_stock' | 'price' | 'diet' | 'gstin';
+type Key = 'room_no' | 'floor' | 'room_type' | 'rate' | 'name' | 'phone' | 'job' | 'department' | 'pay_type' | 'pay' | 'joined_on' | 'category' | 'unit' | 'cost' | 'reorder_at' | 'opening_stock' | 'price' | 'diet' | 'gstin' | 'event' | 'event_date' | 'guests' | 'notes';
 type Col = { key: Key; label: string; example: string; required?: boolean };
 type Row = Record<Key, string>;
 const TEMPLATES: Record<string, { perm: Permission; title: string; cols: Col[] }> = {
@@ -46,6 +46,11 @@ const TEMPLATES: Record<string, { perm: Permission; title: string; cols: Col[] }
     { key: 'name', label: 'Name', example: 'Sharma Dairy', required: true }, { key: 'phone', label: 'Phone', example: '9876500000' },
     { key: 'gstin', label: 'GSTIN', example: '' },
   ] },
+  leads: { perm: 'crm.manage', title: 'Banquet leads', cols: [
+    { key: 'name', label: 'Name', example: 'Asha Verma', required: true }, { key: 'phone', label: 'Phone', example: '9876511111', required: true },
+    { key: 'event', label: 'Event', example: 'wedding' }, { key: 'event_date', label: 'Event Date', example: '14/02/2027' },
+    { key: 'guests', label: 'Guests', example: '300' }, { key: 'notes', label: 'Notes', example: 'Wants the lawn' },
+  ] },
 };
 
 io.get('/import/templates', (c) => c.json({
@@ -60,8 +65,9 @@ const rs = (v: string) => {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN;
 };
 const num = (v: string) => (v === '' ? 0 : Number(v.replace(/,/g, '')));
-const phoneOk = (v: string) => v === '' || /^[6-9]\d{9}$/.test(v.replace(/^(\+?91)/, '').replace(/\D/g, ''));
-const cleanPhone = (v: string) => (v ? v.replace(/^(\+?91)/, '').replace(/\D/g, '') : null);
+/** Digits only, without +91 or a leading 0. A ten-digit number that itself starts with 91 stays whole. */
+const cleanPhone = (v: string) => { const d = v.replace(/\D/g, ''); return (d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d) || null; };
+const phoneOk = (v: string) => v === '' || /^[6-9]\d{9}$/.test(cleanPhone(v) ?? '');
 const lc = (v: string) => v.trim().toLowerCase().replace(/[\s-]+/g, '_');
 
 io.post('/import/:kind', async (c) => {
@@ -69,7 +75,7 @@ io.post('/import/:kind', async (c) => {
   const t = TEMPLATES[kind];
   if (!t) throw new ApiError(404, 'not_found', 'Unknown import.');
   if (!has(c, t.perm)) throw new ApiError(403, 'forbidden', 'Your role cannot do this.');
-  const { text, dryRun } = parse(z.object({ text: z.string().min(1).max(500_000), dryRun: z.boolean().default(true) }), await c.req.json());
+  const { text, dryRun, skipBad } = parse(z.object({ text: z.string().min(1).max(500_000), dryRun: z.boolean().default(true), skipBad: z.boolean().default(false) }), await c.req.json());
   const table = parseTable(text);
   if (table.length < 2) throw new ApiError(400, 'invalid', 'Paste the header row and at least one row of data.');
   if (table.length > 1001) throw new ApiError(400, 'invalid', 'At most 1,000 rows at a time.');
@@ -87,6 +93,14 @@ io.post('/import/:kind', async (c) => {
   const errors: { row: number; message: string }[] = [];
   const stmts: D1PreparedStatement[] = [];
   const err = (i: number, m: string) => errors.push({ row: i + 2, message: m });
+
+  /** Names already saved, so the same file can be brought in twice without doubling the list. */
+  const have = async (sql: string) => new Set((await all<{ k: string }>(db, sql, orgId)).map((r) => r.k));
+  const again = (seen: Set<string>, i: number, k: string, what: string) => {
+    if (seen.has(k)) { err(i, `${what} is already on the list`); return true; }
+    seen.add(k);
+    return false;
+  };
 
   if (kind === 'rooms') {
     const types = await all<{ id: string; name: string; base_rate_paise: number }>(db, 'SELECT id, name, base_rate_paise FROM room_types WHERE org_id = ?', orgId);
@@ -112,6 +126,7 @@ io.post('/import/:kind', async (c) => {
       stmts.push(db.prepare('INSERT INTO rooms (id, org_id, number, type, rate_paise, floor, room_type_id) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(newId('rm'), orgId, r.room_no, rt.name, Number.isNaN(rate) ? rt.base_rate_paise : rate, r.floor, rt.id));
     });
   } else if (kind === 'staff') {
+    const seen = await have("SELECT lower(name) || '|' || COALESCE(phone, '') AS k FROM staff WHERE org_id = ?");
     rows.forEach((r, i) => {
       if (r.name.length < 2) return err(i, 'Name is empty');
       if (!phoneOk(r.phone)) return err(i, `Phone "${r.phone}" is not a 10-digit mobile number`);
@@ -119,12 +134,15 @@ io.post('/import/:kind', async (c) => {
       if (!(PAY_TYPES as readonly string[]).includes(payType)) return err(i, `Pay type must be monthly, daily or hourly`);
       const pay = rs(r.pay);
       if (Number.isNaN(pay)) return err(i, `Pay "${r.pay}" is not a number`);
-      if (r.joined_on && !/^\d{4}-\d{2}-\d{2}$/.test(r.joined_on)) return err(i, 'Joined On must be YYYY-MM-DD');
+      const joined = r.joined_on ? readDate(r.joined_on) : '';
+      if (r.joined_on && !joined) return err(i, `Joined On "${r.joined_on}" is not a date. Write it like 01/04/2025`);
+      if (again(seen, i, `${r.name.toLowerCase()}|${cleanPhone(r.phone) ?? ''}`, r.name)) return;
       stmts.push(db.prepare('INSERT INTO staff (id, org_id, name, phone, title, pay_type, rate_paise, joined_on, created_at, department) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(newId('st'), orgId, r.name, cleanPhone(r.phone), r.job, payType, pay, r.joined_on || null, nowIso(), lc(r.department)));
+        .bind(newId('st'), orgId, r.name, cleanPhone(r.phone), r.job, payType, pay, joined || null, nowIso(), lc(r.department)));
     });
   } else if (kind === 'items') {
     const at = nowIso();
+    const seen = await have('SELECT lower(name) AS k FROM items WHERE org_id = ? AND active = 1');
     rows.forEach((r, i) => {
       if (r.name.length < 2) return err(i, 'Name is empty');
       const category = lc(r.category);
@@ -135,11 +153,13 @@ io.post('/import/:kind', async (c) => {
       const reorder = num(r.reorder_at);
       const opening = num(r.opening_stock);
       if (Number.isNaN(cost) || Number.isNaN(reorder) || Number.isNaN(opening) || reorder < 0 || opening < 0) return err(i, 'Cost, Reorder At and Opening Stock must be numbers');
+      if (again(seen, i, r.name.toLowerCase(), r.name)) return;
       const id = newId('it');
       stmts.push(db.prepare('INSERT INTO items (id, org_id, name, category, unit, reorder_level, cost_paise) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, orgId, r.name, category, unit, reorder, cost));
       if (opening) stmts.push(db.prepare("INSERT INTO stock_moves (id, org_id, item_id, type, qty, unit_cost_paise, note, by_uid, created_at) VALUES (?, ?, ?, 'adjust', ?, ?, 'Opening stock (import)', ?, ?)").bind(newId('mv'), orgId, id, opening, cost, c.get('caller').uid, at));
     });
   } else if (kind === 'menu') {
+    const seen = await have('SELECT lower(name) AS k FROM menu_items WHERE org_id = ?');
     rows.forEach((r, i) => {
       if (r.name.length < 2) return err(i, 'Dish name is empty');
       const price = rs(r.price);
@@ -147,21 +167,41 @@ io.post('/import/:kind', async (c) => {
       const d = lc(r.diet || 'veg').replace('nonveg', 'non_veg');
       const diet = d.startsWith('non') ? 'non_veg' : d;
       if (!(DIETS as readonly string[]).includes(diet)) return err(i, 'Veg / Non-veg must be veg, non_veg, jain or vegan');
+      if (again(seen, i, r.name.toLowerCase(), r.name)) return;
       stmts.push(db.prepare('INSERT INTO menu_items (id, org_id, name, category, price_paise, diet) VALUES (?, ?, ?, ?, ?, ?)').bind(newId('mi'), orgId, r.name, r.category || 'other', price, diet));
     });
   } else if (kind === 'vendors') {
+    const seen = await have('SELECT lower(name) AS k FROM vendors WHERE org_id = ?');
     rows.forEach((r, i) => {
       if (r.name.length < 2) return err(i, 'Name is empty');
       if (!phoneOk(r.phone)) return err(i, `Phone "${r.phone}" is not a 10-digit mobile number`);
+      if (again(seen, i, r.name.toLowerCase(), r.name)) return;
       stmts.push(db.prepare('INSERT INTO vendors (id, org_id, name, phone, gstin) VALUES (?, ?, ?, ?, ?)').bind(newId('vn'), orgId, r.name, cleanPhone(r.phone), r.gstin || null));
+    });
+  } else if (kind === 'leads') {
+    const at = nowIso();
+    const seen = await have("SELECT phone || '|' || COALESCE(event_date, '') AS k FROM leads WHERE org_id = ?");
+    rows.forEach((r, i) => {
+      if (r.name.length < 2) return err(i, 'Name is empty');
+      const phone = cleanPhone(r.phone);
+      if (!phone || !phoneOk(r.phone)) return err(i, `Phone "${r.phone}" is not a 10-digit mobile number`);
+      const event = lc(r.event || 'other');
+      const date = r.event_date ? readDate(r.event_date) : '';
+      if (r.event_date && !date) return err(i, `Event Date "${r.event_date}" is not a date. Write it like 14/02/2027`);
+      const guests = num(r.guests);
+      if (!Number.isInteger(guests) || guests < 0 || guests > 50_000) return err(i, `Guests "${r.guests}" is not a number`);
+      if (again(seen, i, `${phone}|${date}`, r.name)) return;
+      stmts.push(db.prepare("INSERT INTO leads (id, org_id, name, phone, source, event_type, event_date, guests, notes, stage, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'phone', ?, ?, ?, ?, 'new', ?, ?, ?)")
+        .bind(newId('ld'), orgId, r.name, phone, (EVENT_TYPES as readonly string[]).includes(event) ? event : 'other', date || null, guests || null, r.notes.slice(0, 2000), c.get('caller').uid, at, at));
     });
   }
 
   const ok = rows.length - errors.length;
-  if (dryRun || errors.length) return c.json({ dryRun: true, rows: rows.length, ok, errors: errors.slice(0, 100), preview: rows.slice(0, 5) });
+  // The good rows can go in while the bad ones are listed, so one wrong phone number does not hold back 200 people.
+  if (dryRun || !ok || (errors.length && !skipBad)) return c.json({ dryRun: true, rows: rows.length, ok, errors: errors.slice(0, 100), preview: rows.slice(0, 5) });
   for (let i = 0; i < stmts.length; i += 90) await db.batch(stmts.slice(i, i + 90));
   await audit(db, { orgId, uid: c.get('caller').uid, action: 'import', entity: kind, summary: `Imported ${ok} ${t.title.toLowerCase()} from Excel` }).run();
-  return c.json({ dryRun: false, rows: rows.length, added: ok, errors: [] }, 201);
+  return c.json({ dryRun: false, rows: rows.length, added: ok, errors: errors.slice(0, 100) }, 201);
 });
 
 // ── Export ────────────────────────────────────────────────────────────────
