@@ -212,7 +212,7 @@ describe('hotel operations', () => {
     expect(s.status).toBe(201);
     expect(s.json.gstPercent).toBe(5);
     stayId = s.json.id;
-    await call(DESK, 'POST', `/v1/rooms/stays/${stayId}/in`);
+    await call(DESK, 'POST', `/v1/rooms/stays/${stayId}/in`, { ok: ['id_missing'] });
     expect((await call(DESK, 'GET', '/v1/hotel/form-c')).json.pending).toHaveLength(1);
   });
 
