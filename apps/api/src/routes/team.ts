@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import {
-  AdvanceInput, DecideInput, ExpenseInput, HandoverInput, LeaveInput, PinInput, StaffExtra, addDays, todayIST,
+  AdvanceInput, DecideInput, ExpenseInput, HandoverInput, LeaveInput, PinInput, StaffExtra, addDays, daysBetween, todayIST,
 } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, audit, first, istDayRange, newId, nowIso, setClause } from '../lib/db';
@@ -20,6 +20,7 @@ const approver = requirePerm('approvals.manage');
 // ── Departments, assignments, PIN ─────────────────────────────────────────
 team.patch('/staff/:id', manage, async (c) => {
   const u = parsePatch(StaffExtra, await c.req.json());
+  if (u.outletId && !(await first(c.env.DB, 'SELECT 1 AS x FROM outlets WHERE id = ? AND org_id = ?', u.outletId, c.get('orgId')))) throw notFound('Outlet');
   const sc = setClause({ department: u.department, outlet_id: u.outletId, assignment: u.assignment });
   if (!sc) return c.json({ ok: true });
   const r = await c.env.DB.prepare(`UPDATE staff SET ${sc.sql} WHERE id = ? AND org_id = ?`).bind(...sc.args, c.req.param('id'), c.get('orgId')).run();
@@ -34,7 +35,7 @@ team.put('/staff/:id/pin', requireAny('hrms.manage', 'self.service'), async (c) 
   const s = await first<{ uid: string | null }>(c.env.DB, 'SELECT uid FROM staff WHERE id = ? AND org_id = ?', id, c.get('orgId'));
   if (!s) throw notFound('Staff member');
   if (!has(c, 'hrms.manage') && s.uid !== c.get('caller').uid) throw new ApiError(403, 'forbidden', 'You can only set your own PIN.');
-  await c.env.DB.prepare('UPDATE staff SET pin_hash = ? WHERE id = ?').bind(await pinHash(c.get('orgId'), id, pin), id).run();
+  await c.env.DB.prepare('UPDATE staff SET pin_hash = ?, pin_fails = 0, pin_locked_until = NULL WHERE id = ?').bind(await pinHash(c.get('orgId'), id, pin), id).run();
   return c.json({ ok: true });
 });
 
@@ -57,24 +58,26 @@ team.get('/board', requireAny('hrms.manage', 'reports.view', 'approvals.manage')
   const today = todayIST();
   const { start, end } = istDayRange(today);
   const since = addDays(today, -30);
-  const [staff, att, tasks, shifts, enq, done30, present30] = await Promise.all([
+  const [leave, staff, att, tasks, shifts, enq, done30, present30] = await Promise.all([
+    all<{ staff_id: string }>(db, "SELECT staff_id FROM leave_requests WHERE org_id = ? AND status = 'approved' AND ? BETWEEN from_date AND to_date", orgId, today),
     all<{ id: string; uid: string | null; name: string; title: string; department: string; outlet_id: string | null; assignment: string }>(db, 'SELECT id, uid, name, title, department, outlet_id, assignment FROM staff WHERE org_id = ? AND active = 1 ORDER BY department, name', orgId),
-    all<{ staff_id: string; check_in_at: string; check_out_at: string | null; status: string }>(db, 'SELECT staff_id, check_in_at, check_out_at, status FROM attendance WHERE org_id = ? AND date = ?', orgId, today),
+    all<{ staff_id: string; check_in_at: string; check_out_at: string | null; status: string }>(db, 'SELECT staff_id, check_in_at, check_out_at, status FROM attendance WHERE org_id = ? AND (date = ? OR (date = ? AND check_out_at IS NULL AND check_in_at > ?)) ORDER BY date DESC', orgId, today, addDays(today, -1), new Date(Date.now() - 16 * 3_600_000).toISOString()),
     all<{ staff_id: string; open: number; done: number }>(db, "SELECT staff_id, SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open, SUM(CASE WHEN status = 'done' AND done_at >= ? AND done_at < ? THEN 1 ELSE 0 END) AS done FROM tasks WHERE org_id = ? AND staff_id IS NOT NULL GROUP BY staff_id", start, end, orgId),
     all<{ staff_id: string; start_time: string; end_time: string }>(db, 'SELECT staff_id, start_time, end_time FROM shifts WHERE org_id = ? AND date = ?', orgId, today),
     all<{ by_staff_id: string | null; by_uid: string; n: number }>(db, 'SELECT by_staff_id, by_uid, COUNT(*) AS n FROM enquiries WHERE org_id = ? AND created_at >= ? AND voided_reason IS NULL GROUP BY by_staff_id, by_uid', orgId, `${since}T00:00:00Z`),
     all<{ staff_id: string; n: number }>(db, "SELECT staff_id, COUNT(*) AS n FROM tasks WHERE org_id = ? AND status = 'done' AND done_at >= ? GROUP BY staff_id", orgId, `${since}T00:00:00Z`),
-    all<{ staff_id: string; n: number }>(db, "SELECT staff_id, COUNT(*) AS n FROM attendance WHERE org_id = ? AND date >= ? AND status IN ('present', 'late', 'half') GROUP BY staff_id", orgId, since),
+    all<{ staff_id: string; n: number }>(db, "SELECT staff_id, COUNT(*) AS n FROM attendance WHERE org_id = ? AND date >= ? AND status IN ('present', 'half_day') GROUP BY staff_id", orgId, since),
   ]);
   const board = staff.map((s) => {
     const a = att.find((x) => x.staff_id === s.id);
     const t = tasks.find((x) => x.staff_id === s.id);
     const sh = shifts.find((x) => x.staff_id === s.id);
-    const state = !a ? (sh ? 'not_in' : 'off') : a.check_out_at ? 'left' : 'in';
+    const away = a ? a.status === 'leave' || a.status === 'absent' : leave.some((l) => l.staff_id === s.id);
+    const state = away ? (a?.status === 'absent' ? 'absent' : 'leave') : !a ? (sh ? 'not_in' : 'off') : a.check_out_at ? 'left' : 'in';
     const enquiries = enq.filter((e) => e.by_staff_id === s.id || (!e.by_staff_id && s.uid && e.by_uid === s.uid)).reduce((n, e) => n + e.n, 0);
     return {
       id: s.id, name: s.name, title: s.title, department: s.department || 'other', outletId: s.outlet_id, assignment: s.assignment,
-      state, inAt: a?.check_in_at, outAt: a?.check_out_at ?? undefined, shift: sh ? `${sh.start_time}–${sh.end_time}` : undefined,
+      state, inAt: away ? undefined : a?.check_in_at, outAt: away ? undefined : (a?.check_out_at ?? undefined), shift: sh ? `${sh.start_time}–${sh.end_time}` : undefined,
       openTasks: t?.open ?? 0, doneToday: t?.done ?? 0,
       last30: { daysPresent: present30.find((x) => x.staff_id === s.id)?.n ?? 0, tasksDone: done30.find((x) => x.staff_id === s.id)?.n ?? 0, enquiries },
     };
@@ -114,7 +117,10 @@ team.post('/approvals/:id/decide', approver, async (c) => {
   const by = c.get('caller').uid;
   if (a.requested_by === by && c.get('role') !== 'owner') throw new ApiError(403, 'own_request', 'Someone else has to approve your own request.');
   const status = d.approve ? 'approved' : 'rejected';
-  const stmts = [db.prepare('UPDATE approvals SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?').bind(status, by, nowIso(), d.note, a.id)];
+  // Two managers may answer at the same moment: only the first answer counts, and only it changes anything else.
+  const claim = await db.prepare("UPDATE approvals SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ? AND status = 'pending'").bind(status, by, nowIso(), d.note, a.id).run();
+  if (!claim.meta.changes) throw new ApiError(409, 'decided', 'Someone else just answered this.');
+  const stmts: D1PreparedStatement[] = [];
   const table = REF_TABLE[a.kind];
   if (table && a.ref_id) stmts.push(db.prepare(`UPDATE ${table} SET status = ? WHERE id = ? AND org_id = ?`).bind(status, a.ref_id, c.get('orgId')));
   if (a.kind === 'purchase_order' && a.ref_id) stmts.push(db.prepare(`UPDATE purchase_orders SET status = ? WHERE id = ? AND org_id = ? AND status = 'draft'`).bind(d.approve ? 'sent' : 'cancelled', a.ref_id, c.get('orgId')));
@@ -143,6 +149,9 @@ team.post('/leave', requireAny('hrms.manage', 'self.service'), async (c) => {
   }
   const s = await first<{ name: string }>(db, 'SELECT name FROM staff WHERE id = ? AND org_id = ?', staffId, orgId);
   if (!s) throw notFound('Staff member');
+  const clash = await first<{ from_date: string; to_date: string; status: string }>(db, "SELECT from_date, to_date, status FROM leave_requests WHERE org_id = ? AND staff_id = ? AND status != 'rejected' AND from_date <= ? AND to_date >= ? LIMIT 1", orgId, staffId, b.toDate, b.fromDate);
+  if (clash) throw new ApiError(409, 'leave_overlap', `There is already ${clash.status === 'approved' ? 'approved' : 'a request for'} leave from ${clash.from_date} to ${clash.to_date}.`, { fields: { fromDate: 'Overlaps another leave' } });
+  if (daysBetween(b.fromDate, b.toDate) > 180) throw new ApiError(400, 'invalid', 'Leave can be at most 180 days at a time.', { fields: { toDate: 'Too long' } });
   const id = newId('lv');
   const ap = createApproval(db, { orgId, kind: 'leave', title: `Leave for ${s.name}: ${b.fromDate}${b.toDate !== b.fromDate ? ` to ${b.toDate}` : ''} (${b.kind})`, refId: id, by: c.get('caller').uid });
   await db.batch([
@@ -150,6 +159,20 @@ team.post('/leave', requireAny('hrms.manage', 'self.service'), async (c) => {
     ap.stmt,
   ]);
   return c.json({ id, approvalId: ap.id }, 201);
+});
+
+/** Take back a leave request nobody has answered yet. */
+team.delete('/leave/:id', requireAny('hrms.manage', 'self.service'), async (c) => {
+  const db = c.env.DB;
+  const l = await first<{ id: string; status: string; approval_id: string | null; uid: string | null; created_by: string }>(db, 'SELECT l.id, l.status, l.approval_id, l.created_by, s.uid FROM leave_requests l JOIN staff s ON s.id = l.staff_id WHERE l.id = ? AND l.org_id = ?', c.req.param('id'), c.get('orgId'));
+  const uid = c.get('caller').uid;
+  if (!l || (!has(c, 'hrms.manage') && l.uid !== uid && l.created_by !== uid)) throw notFound('Leave request');
+  if (l.status !== 'pending') throw new ApiError(409, 'decided', 'This leave was already answered. Ask HR to change it.');
+  await db.batch([
+    db.prepare("UPDATE leave_requests SET status = 'rejected' WHERE id = ? AND status = 'pending'").bind(l.id),
+    db.prepare("UPDATE approvals SET status = 'rejected', decided_by = ?, decided_at = ?, decision_note = 'Taken back' WHERE id = ? AND status = 'pending'").bind(uid, nowIso(), l.approval_id),
+  ]);
+  return c.json({ ok: true });
 });
 
 // ── Salary advances (deducted in payroll for the chosen month) ────────────
@@ -183,6 +206,8 @@ team.post('/expenses', requireAny('money.view', 'inventory.manage', 'hrms.manage
   const db = c.env.DB;
   const org = await first<{ petty_cash_limit_paise: number }>(db, 'SELECT petty_cash_limit_paise FROM orgs WHERE id = ?', c.get('orgId'));
   const needs = !has(c, 'approvals.manage') && b.amountPaise > (org?.petty_cash_limit_paise ?? 0);
+  if (b.spentOn && b.spentOn > todayIST()) throw new ApiError(400, 'invalid', 'The date is in the future.', { fields: { spentOn: 'In the future' } });
+  if (b.outletId && !(await first(db, 'SELECT 1 AS x FROM outlets WHERE id = ? AND org_id = ?', b.outletId, c.get('orgId')))) throw notFound('Outlet');
   const id = newId('ex');
   const stmts = [];
   let approvalId: string | null = null;
