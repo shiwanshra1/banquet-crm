@@ -21,6 +21,14 @@ export default function Pos() {
   const [tab, setTab] = useState<'orders' | 'vendors'>('orders');
   const [newPo, setNewPo] = useState<{ vendorId?: string; lines: Record<string, { qty: string; cost: string }> } | null>(null);
   const [newVendor, setNewVendor] = useState<{ name: string; phone: string } | null>(null);
+  const [pay, setPay] = useState<{ po: PoOut; amount: string; method: 'cash' | 'upi' | 'bank' | 'card' } | null>(null);
+  const savePay = async () => {
+    if (pay && (await run(() => api.post(`/v1/inventory/pos/${pay.po.id}/paid`, { amountPaise: rupeesToPaise(pay.amount) ?? 0, method: pay.method }), 'Supplier paid'))) {
+      setPay(null);
+      after();
+      invalidate('/v1/hotel');
+    }
+  };
   const after = () => invalidate('/v1/inventory', '/v1/dashboard');
 
   const startPo = () => {
@@ -53,18 +61,22 @@ export default function Pos() {
     }
   };
   if (!data || !vd) return <Screen title="Purchase orders"><Pending error={error} onRetry={refresh} shape={['list']} /></Screen>;
+  const owed = data.pos.filter((p) => p.status === 'received' && !p.paidAt);
   return (
     <Screen
       title="Purchase orders"
       footer={manage ? (tab === 'orders' ? <BigButton icon="cart-plus" label="New order" onPress={startPo} disabled={!vd.vendors.length} disabledReason="Add a supplier first (Suppliers tab)" /> : <BigButton icon="account-plus-outline" label="Add supplier" onPress={() => setNewVendor({ name: '', phone: '' })} />) : undefined}
     >
       <Segmented options={[{ value: 'orders', label: 'Orders' }, { value: 'vendors', label: 'Suppliers' }]} value={tab} onChange={setTab} />
+      {tab === 'orders' && owed.length ? <Card quiet><KeyValue k={`To pay suppliers (${owed.length})`} v={formatINR(owed.reduce((s, p) => s + p.totalPaise, 0))} bold tone="danger" /></Card> : null}
       {tab === 'orders' ? (
         data.pos.length ? (
           data.pos.map((po) => (
             <Card key={po.id} title={po.vendorName} tag={`${dateLabel(po.createdAt.slice(0, 10) as never)} · ${po.lines.length} items`} right={<Badge tone={STATUS[po.status].tone} label={STATUS[po.status].label} />}>
               {po.lines.map((l) => <KeyValue key={l.itemId} k={l.name} v={`${qty(l.qty, l.unit)} × ${formatINR(l.unitCostPaise)}`} />)}
               <KeyValue k="Total" v={formatINR(po.totalPaise)} bold />
+              {po.paidAt ? <KeyValue k="Paid" v={`${formatINR(po.paidPaise ?? 0)} · ${po.paidMethod?.toUpperCase()}`} tone="success" /> : null}
+              {po.status === 'received' && !po.paidAt && (manage || can('money.view')) ? <View className="mt-2"><BigButton compact icon="cash-check" label="Mark as paid" onPress={() => setPay({ po, amount: String(po.totalPaise / 100), method: 'upi' })} testID="po-paid" /></View> : null}
               {manage && (po.status === 'draft' || po.status === 'sent') ? (
                 <View className="mt-2 flex-row gap-2">
                   {po.status === 'draft' ? <View className="flex-1"><BigButton compact variant="soft" icon="whatsapp" label="Send" onPress={() => void act(po, 'sent')} /></View> : null}
@@ -99,6 +111,15 @@ export default function Pos() {
               );
             })}
             <BigButton icon="content-save-outline" label="Create order" onPress={savePo} loading={busy} disabled={!newPo.vendorId || !Object.values(newPo.lines).some((l) => Number(l.qty) > 0)} disabledReason="Pick a supplier and at least one item" />
+          </>
+        ) : null}
+      </Sheet>
+      <Sheet visible={!!pay} onClose={() => setPay(null)} title={pay ? `Paid to ${pay.po.vendorName}` : ''}>
+        {pay ? (
+          <>
+            <TextField label="Amount" prefix="₹" value={pay.amount} onChangeText={(v) => setPay({ ...pay, amount: v })} keyboardType="decimal-pad" />
+            <ChipPicker label="How" options={[{ value: 'upi', label: 'UPI', icon: 'qrcode' }, { value: 'cash', label: 'Cash', icon: 'cash' }, { value: 'bank', label: 'Bank', icon: 'bank-outline' }, { value: 'card', label: 'Card', icon: 'credit-card-outline' }]} value={pay.method} onChange={(v) => setPay({ ...pay, method: v })} />
+            <BigButton icon="content-save-outline" label="Save payment" onPress={savePay} loading={busy} disabled={!rupeesToPaise(pay.amount)} disabledReason="Enter the amount" />
           </>
         ) : null}
       </Sheet>
