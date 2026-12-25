@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { addDays, todayIST, WASTAGE_REASONS, type IsoDate } from '@atithi/shared';
 import { AppText, BigButton, Card, ChipPicker, DateField, Icon, PressScale, Screen, Segmented, TextField } from '@/components';
-import { color } from '@/theme';
+import { color, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { qty, rupeesToPaise, SLOT_LABEL, UNIT_LABEL } from '@/lib/format';
@@ -15,6 +15,7 @@ const TITLE: Record<T, string> = { purchase: 'Stock in', issue: 'Issue to kitche
 
 /** Several items in one go: tap items, type quantities, save once (one batch on the server). */
 export default function Move() {
+  useTheme();
   const p = useLocalSearchParams<{ type?: T; itemId?: string }>();
   const [type, setType] = useState<T>(p.type ?? 'purchase');
   const { data } = useApi<{ items: StockRow[] }>('/v1/inventory/items?days=7');
@@ -65,13 +66,13 @@ export default function Move() {
         const l = lines[i.itemId]!;
         const set = (patch: Partial<typeof l>) => setLines({ ...lines, [i.itemId]: { ...l, ...patch } });
         return (
-          <Card key={i.itemId} title={i.name} tag={`On hand ${qty(i.onHand, i.unit)}`} green right={
+          <Card key={i.itemId} title={i.name} tag={`On hand ${qty(i.onHand, i.unit)}`} quiet right={
             <PressScale onPress={() => { const n = { ...lines }; delete n[i.itemId]; setLines(n); }} accessibilityRole="button" accessibilityLabel="Remove" className="h-10 w-10 items-center justify-center">
               <Icon name="close" size={22} color={color.inkMuted} />
             </PressScale>
           }>
-            <View className="gap-3">
-              <View className="flex-row gap-3">
+            <View className="gap-2">
+              <View className="flex-row gap-2">
                 <View className="flex-1"><TextField label={`Quantity (${UNIT_LABEL[i.unit]})`} value={l.qty} onChangeText={(v) => set({ qty: v })} keyboardType="decimal-pad" autoFocus error={short === i.itemId ? `Only ${qty(i.onHand, i.unit)} in stock` : undefined} /></View>
                 {type === 'purchase' ? <View className="flex-1"><TextField label={`Cost per ${UNIT_LABEL[i.unit]}`} prefix="₹" value={l.cost} onChangeText={(v) => set({ cost: v })} keyboardType="decimal-pad" placeholder={String(i.costPaise / 100)} /></View> : null}
               </View>
