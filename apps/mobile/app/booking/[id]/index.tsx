@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, DateField, Divider, ErrorBanner, HoldToConfirm, Icon, IconTile, KeyValue, Pending, QrCode, Screen, Sheet, SlideToConfirm, StatusBadge, TextField, Timeline } from '@/components';
+import { AppText, Badge, BigButton, Card, ChipPicker, DateField, Divider, ErrorBanner, HoldToConfirm, Icon, IconTile, KeyValue, Pending, QrCode, Screen, Sheet, SwitchRow, SlideToConfirm, StatusBadge, TextField, Timeline } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -71,9 +71,11 @@ export default function BookingScreen() {
   const [refund, setRefund] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [actual, setActual] = useState('');
+  const [billExtra, setBillExtra] = useState(true);
+  const extra = Math.max(0, Math.round(Number(actual) || 0) - (data?.booking.guests ?? 0));
   const complete = async () => {
     const n = Number(actual);
-    const ok = await run(() => api.patch(`/v1/bookings/${id}`, { status: 'completed', ...(n > 0 ? { actualGuests: Math.round(n) } : {}) }), 'Marked as done');
+    const ok = await run(() => api.patch(`/v1/bookings/${id}`, { status: 'completed', ...(n > 0 ? { actualGuests: Math.round(n) } : {}), ...(extra > 0 && billExtra ? { guests: Math.round(n) } : {}) }), 'Marked as done');
     if (ok) {
       setDoneOpen(false);
       after();
@@ -234,6 +236,7 @@ export default function BookingScreen() {
       <Sheet visible={doneOpen} onClose={() => setDoneOpen(false)} title="How many guests came?">
         <AppText tone="muted">Plates actually served. This teaches the app how many to cook next time.</AppText>
         <TextField label="Actual guests" value={actual} onChangeText={setActual} keyboardType="number-pad" autoFocus />
+        {extra > 0 ? <SwitchRow title={`Bill ${extra} extra plates`} subtitle={`${formatINR(extra * (data?.booking.platePaise ?? 0))} before GST`} value={billExtra} onChange={setBillExtra} /> : null}
         <BigButton variant="success" icon="flag-checkered" label="Save & mark done" onPress={complete} loading={busy} />
       </Sheet>
 
