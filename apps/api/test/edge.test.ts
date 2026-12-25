@@ -202,7 +202,7 @@ describe('cafe and stock', () => {
 describe('rooms', () => {
   let r1 = '';
   let r2 = '';
-  const stay = async (roomId: string, a = 0, b = 2) => (await call(DESK, 'POST', '/v1/rooms/stays', { roomId, guestName: 'Ravi Rao', checkIn: D(a), checkOut: D(b) })).json.id as string;
+  const stay = async (roomId: string, a = 0, b = 2) => (await call(DESK, 'POST', '/v1/rooms/stays', { roomId, guestName: 'Ravi Rao', idType: 'aadhaar', idNumber: '999988887777', checkIn: D(a), checkOut: D(b) })).json.id as string;
   it('never puts two guests in one room, and warns about a dirty one', async () => {
     await call(OWNER, 'POST', '/v1/rooms', { rooms: [{ number: '1', ratePaise: 100000 }, { number: '2', ratePaise: 100000 }] });
     const rooms = (await call(DESK, 'GET', '/v1/rooms')).json.rooms;
