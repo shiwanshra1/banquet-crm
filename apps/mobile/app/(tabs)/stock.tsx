@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, Badge, Card, EmptyState, ErrorBanner, IconTile, Loading, Segmented, TextField } from '@/components';
-import { color } from '@/theme';
+import { AppText, Badge, Card, EmptyState, ErrorBanner, IconTile, Pending, Segmented, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { useSession } from '@/lib/session';
 import { useApi } from '@/lib/store';
 import { qty } from '@/lib/format';
@@ -18,7 +18,7 @@ function Row({ r }: { r: StockRow }) {
   const badge = r.status === 'short' ? <Badge tone="danger" icon="alert" label="Short for events" /> : r.status === 'low' ? <Badge tone="peach" icon="arrow-down" label="Low" /> : <Badge tone="green" icon="check" label="OK" />;
   return (
     <Card onPress={() => router.push(`/stock/${r.itemId}`)}>
-      <View className="flex-row items-start gap-3">
+      <View className="flex-row items-start gap-2">
         <View className="flex-1 gap-1">
           <AppText variant="tag" tone="muted" caps>
             {r.category ?? 'item'}
@@ -35,7 +35,7 @@ function Row({ r }: { r: StockRow }) {
         {badge}
       </View>
       {r.suggestQty > 0 ? (
-        <View className="mt-3 flex-row items-center justify-between rounded-tile bg-primary-soft px-3 py-2">
+        <View className="mt-2 flex-row items-center justify-between rounded-tile bg-primary-soft px-4 py-2">
           <AppText variant="label" tone="primary" weight="medium">
             Buy {qty(r.suggestQty, r.unit)}
           </AppText>
@@ -50,6 +50,7 @@ function Row({ r }: { r: StockRow }) {
 
 /** Stock: what to buy for the next 7 days (events + usual use), all items, and shortcuts. */
 export default function Stock() {
+  useTheme();
   const insets = useSafeAreaInsets();
   const { can } = useSession();
   const [f, setF] = useState<(typeof FILTERS)[number]['value']>('buy');
@@ -71,12 +72,12 @@ export default function Stock() {
               Kitchen stock
             </AppText>
             <ErrorBanner error={error} onRetry={refresh} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               {manage ? <IconTile icon="truck-delivery-outline" label="Stock in" onPress={() => router.push('/stock/move?type=purchase')} /> : null}
               {manage ? <IconTile icon="silverware-fork-knife" label="Issue" onPress={() => router.push('/stock/move?type=issue')} /> : null}
               <IconTile icon="clipboard-check-outline" label="Count" onPress={() => router.push('/stock/count')} />
             </View>
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <IconTile icon="chart-bar" label="Fast & slow" onPress={() => router.push('/stock/movers')} />
               <IconTile icon="book-open-variant" label="Menus" onPress={() => router.push('/stock/packages')} />
               <IconTile icon="cart-outline" label="Orders" onPress={() => router.push('/stock/pos')} />
@@ -86,7 +87,7 @@ export default function Stock() {
           </View>
         }
         ListEmptyComponent={
-          loading ? <Loading /> : f === 'buy' && data?.items.length ? (
+          loading ? <Pending error={error} onRetry={refresh} shape={['list']} /> : f === 'buy' && data?.items.length ? (
             <EmptyState icon="check-decagram-outline" title="Nothing to buy" body="Stock covers the next 7 days of events and usual use." />
           ) : (
             <EmptyState icon="package-variant" title="No items yet" body="Add rice, oil, paneer… with an opening quantity." action={manage ? 'Add item' : undefined} onAction={() => router.push('/stock/new')} />
