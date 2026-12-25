@@ -65,7 +65,7 @@ Workspace packages are consumed as TypeScript source (`"main": "./src/index.ts"`
 - **Expo SDK 58**, React Native **0.88.2**, React **19.3**, **New Architecture** and **Hermes** (defaults).
 - **Development build**, not Expo Go: `expo-dev-client`, `expo prebuild --platform android --clean`, then
   Gradle. Native folders (`android/`) are generated, not committed.
-- `app.config.ts` (not JSON) so config can read the environment: Android only, portrait, light mode,
+- `app.config.ts` (not JSON) so config can read the environment: Android only, portrait, light and dark mode,
   package id, adaptive icon, splash in the background colour, `expo-build-properties` (Kotlin 2.3.21 for
   RN Firebase 27, cleartext HTTP only in dev builds).
 - **Expo Router**: file-based screens, a `(tabs)` group with a custom bottom bar, deep-link scheme
@@ -78,6 +78,8 @@ Workspace packages are consumed as TypeScript source (`"main": "./src/index.ts"`
   `can('permission')`. The server enforces the same rules.
 - **Storage**: AsyncStorage for small local settings; NetInfo for offline banners.
 - **Other libs**: Safe Area Context, Screens, Splash Screen, Status Bar, System UI, Linking, Constants, Fonts.
+- **QR scanning**: `expo-camera`, only for reading codes (no sound, no saved pictures). **CSV files**:
+  `expo-document-picker` + `expo-file-system`. **Printing** staff cards and guest bills: `expo-print`.
 - **Haptics**: vibration ticks on press, success and warning (permission `VIBRATE`).
 
 ## 4. Server
