@@ -59,7 +59,7 @@ export default function Calendar() {
               <AppText variant="caption" tone="muted">{s === 'hold' ? 'On hold' : 'Confirmed'}</AppText>
             </View>
           ))}
-          <AppText variant="caption" tone="muted">Left mark = morning · right = evening</AppText>
+          <AppText variant="caption" tone="muted">Left mark: morning. Right mark: evening.</AppText>
         </View>
       </Card>
       <AppText variant="title" weight="bold">
