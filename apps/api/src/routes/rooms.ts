@@ -67,6 +67,15 @@ rooms.get('/stays', async (c) => {
   return c.json({ stays: rows.map(stayOut) });
 });
 
+/** Has this guest stayed before? By mobile number: name, how often, and money still owed from last time. */
+rooms.get('/stays/guest', async (c) => {
+  const phone = (c.req.query('phone') ?? '').replace(/\D/g, '').slice(-10);
+  if (!/^[6-9]\d{9}$/.test(phone)) throw new ApiError(400, 'invalid', 'Give a 10-digit mobile number.');
+  const rows = await all<{ guest_name: string; check_out: string; left_owing_paise: number; id_number: string | null; room: string }>(c.env.DB, "SELECT s.guest_name, s.check_out, s.left_owing_paise, s.id_number, r.number AS room FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.org_id = ? AND s.guest_phone = ? AND s.status = 'out' ORDER BY s.check_out DESC LIMIT 50", c.get('orgId'), phone);
+  const last = rows[0];
+  return c.json({ guest: last ? { name: last.guest_name, visits: rows.length, lastOn: last.check_out, lastRoom: last.room, owingPaise: rows.reduce((s, r) => s + r.left_owing_paise, 0), hasId: rows.some((r) => !!r.id_number && r.guest_name.toLowerCase() === last.guest_name.toLowerCase()) } : null });
+});
+
 /** Reserve a room. Every night is a row keyed (room, night), so overlapping stays fail as a whole → 409. */
 rooms.post('/stays', async (c) => {
   const raw = await c.req.json();
@@ -101,6 +110,11 @@ rooms.post('/stays', async (c) => {
   }
   rate ??= Math.round(room.rate_paise * (1 - (account?.discount_pct ?? 0) / 100));
   const gstPercent = s.gstPercent ?? (org ? roomGstPercent(rate, { lowPct: org.room_gst_low_pct, highPct: org.room_gst_high_pct, thresholdPaise: org.room_gst_threshold_paise }) : 5);
+  // A returning guest: the ID and address from last time are filled in, only for the same name on the same number.
+  if (!x.idNumber && s.guestPhone) {
+    const old = await first<{ id_type: string | null; id_number: string; address: string | null; nationality: string }>(db, 'SELECT id_type, id_number, address, nationality FROM stays WHERE org_id = ? AND guest_phone = ? AND lower(guest_name) = lower(?) AND id_number IS NOT NULL ORDER BY check_in DESC LIMIT 1', orgId, s.guestPhone, s.guestName);
+    if (old) Object.assign(x, { idNumber: old.id_number, idType: x.idType ?? old.id_type ?? undefined, address: x.address ?? old.address ?? undefined, nationality: 'nationality' in (raw as object) ? x.nationality : old.nationality });
+  }
   const id = newId('sy');
   try {
     await db.batch([
@@ -221,7 +235,7 @@ rooms.post('/stays/:id/:action{in|out|cancelled}', async (c) => {
   const orgId = c.get('orgId');
   const action = c.req.param('action') as 'in' | 'out' | 'cancelled';
   const body: unknown = await c.req.json().catch(() => ({}));
-  const s = await first<{ id: string; status: string; check_in: string; check_out: string; room_id: string; guest_name: string; number: string; hk_status: string }>(db, 'SELECT s.id, s.status, s.check_in, s.check_out, s.room_id, s.guest_name, r.number, r.hk_status FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.org_id = ?', c.req.param('id'), orgId);
+  const s = await first<{ id: string; status: string; check_in: string; check_out: string; room_id: string; guest_name: string; id_number: string | null; number: string; hk_status: string }>(db, 'SELECT s.id, s.status, s.check_in, s.check_out, s.room_id, s.guest_name, s.id_number, r.number, r.hk_status FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.org_id = ?', c.req.param('id'), orgId);
   if (!s) throw notFound('Stay');
   const allowed: Record<string, string[]> = { in: ['reserved'], out: ['in'], cancelled: ['reserved'] };
   if (!allowed[action]!.includes(s.status)) throw new ApiError(409, 'bad_state', `Cannot ${action === 'cancelled' ? 'cancel' : `check ${action}`} a stay that is ${s.status === 'in' ? 'checked in' : s.status === 'out' ? 'checked out' : s.status}.`);
@@ -237,6 +251,7 @@ rooms.post('/stays/:id/:action{in|out|cancelled}', async (c) => {
     if (s.hk_status === 'out_of_order') throw new ApiError(409, 'out_of_order', `Room ${s.number} is out of order. Move the guest to another room.`);
     await mustBeEmpty(db, s.room_id, s.number);
     if (s.hk_status === 'dirty' || s.hk_status === 'cleaning') stop('room_dirty', `Room ${s.number} is ${s.hk_status === 'dirty' ? 'not cleaned yet' : 'being cleaned'}.`);
+    if (!s.id_number) stop('id_missing', `No ID is written down for ${s.guest_name}. The police register needs one for every guest.`);
     const r = await db.prepare("UPDATE stays SET status = 'in', checked_in_at = ? WHERE id = ? AND status = 'reserved'").bind(at, s.id).run();
     if (!r.meta.changes) throw new ApiError(409, 'bad_state', 'This guest was just checked in.');
   } else if (action === 'cancelled') {
@@ -247,6 +262,10 @@ rooms.post('/stays/:id/:action{in|out|cancelled}', async (c) => {
     ]);
   } else {
     if (today > s.check_out) stop('overstay', `${s.guest_name} was due out on ${s.check_out}. Extend the stay to today to charge the extra nights, or check out without them.`, { nights: daysBetween(s.check_out, today) });
+    // Leaving well after check-out time: the desk may want to add a late charge first.
+    const late = today === s.check_out ? await first<{ t: string; charged: number }>(db, "SELECT check_out_time AS t, (SELECT COUNT(*) FROM folio_charges WHERE stay_id = ? AND voided_reason IS NULL AND lower(description) LIKE '%late%') AS charged FROM orgs WHERE id = ?", s.id, orgId) : null;
+    const clock = new Date(Date.now() + 330 * 60_000).toISOString().slice(11, 16);
+    if (late && !late.charged && late.t < '22:00' && clock > `${String(Number(late.t.slice(0, 2)) + 1).padStart(2, '0')}${late.t.slice(2)}`) stop('late_checkout', `It is ${clock}, and check-out was at ${late.t}. To charge for it, go back and add a late check-out charge.`);
     // At least one night is always billed, and that night stays taken.
     const until = today < s.check_out ? (today > s.check_in ? today : addDays(s.check_in, 1)) : s.check_out;
     const bill = await folio(db, orgId, s.id, until);
