@@ -348,6 +348,12 @@ function sameBill(o: OrderOut, expected?: number) {
   if (expected !== undefined && expected !== o.subtotalPaise) throw new ApiError(409, 'bill_changed', 'Someone just changed this bill. Check the new total, then settle.', { subtotalPaise: o.subtotalPaise });
 }
 
+/** Who can have a bill put on their room. Only the room and a name, so a waiter never sees phone numbers or IDs. */
+cafe.get('/in-house', async (c) => {
+  const rows = await all(c.env.DB, "SELECT s.id, r.number AS room, s.guest_name AS guest FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.org_id = ? AND s.status = 'in' ORDER BY CAST(r.number AS INTEGER), r.number", c.get('orgId'));
+  return c.json({ stays: rows });
+});
+
 /** Put the bill on a checked-in guest's room; it is paid at checkout with the room bill. */
 cafe.post('/orders/:id/to-room', async (c) => {
   const { stayId, discountPaise, expectedSubtotalPaise } = parse(z.object({ stayId: z.string().min(3), discountPaise: z.number().int().min(0).default(0), expectedSubtotalPaise: z.number().int().optional() }), await c.req.json());
