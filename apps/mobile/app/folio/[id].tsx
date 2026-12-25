@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { FOLIO_KINDS, ID_TYPES, MEAL_PLANS } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, Divider, ErrorBanner, KeyValue, ListRow, Loading, Screen, Sheet, SlideToConfirm, SwitchRow, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, Divider, Icon, KeyValue, ListRow, Pending, PressScale, Screen, Sheet, SlideToConfirm, SwitchRow, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -18,17 +18,19 @@ const METHODS = [{ value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' 
 
 /** One guest's bill: everything charged to the room, payments, GST split, guest ID for the register, check-out. */
 export default function FolioScreen() {
+  useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { can } = useSession();
   const { data: f, error, refresh, refreshing } = useApi<Folio>(`/v1/hotel/stays/${id}/folio`);
   const { run, busy, fields } = useSubmit();
   const [charge, setCharge] = useState<{ kind: string; description: string; amount: string; gst: string } | null>(null);
-  const [pay, setPay] = useState<{ amount: string; method: string; reference: string } | null>(null);
+  const [pay, setPay] = useState<{ amount: string; method: string; reference: string; refund?: boolean } | null>(null);
+  const [gone, setGone] = useState<{ id: string; description: string; reason: string } | null>(null);
   const [guest, setGuest] = useState<{ idType?: string; idNumber: string; address: string; nationality: string; mealPlan: string; adults: string; formCDone: boolean } | null>(null);
   const [done, setDone] = useState(false);
   const after = () => invalidate(`/v1/hotel/stays/${id}`, '/v1/rooms', '/v1/command', '/v1/hotel/form-c');
 
-  if (!f) return <Screen title="Guest bill">{error ? <ErrorBanner error={error} onRetry={refresh} /> : <Loading />}</Screen>;
+  if (!f) return <Screen title="Guest bill"><Pending error={error} onRetry={refresh} shape={['detail', 'actions', 'list']} /></Screen>;
   const s = f.stay;
   const foreign = s.nationality && s.nationality.toLowerCase() !== 'indian';
 
@@ -42,7 +44,7 @@ export default function FolioScreen() {
   };
   const addPay = async () => {
     if (!pay) return;
-    if (await run(() => api.post(`/v1/hotel/stays/${id}/payments`, { amountPaise: rupeesToPaise(pay.amount), method: pay.method, reference: pay.reference }), 'Payment recorded')) {
+    if (await run(() => api.post(`/v1/hotel/stays/${id}/payments`, { amountPaise: rupeesToPaise(pay.amount), method: pay.method, reference: pay.reference, refund: pay.refund }), pay.refund ? 'Money given back' : 'Payment recorded')) {
       after();
       setPay(null);
     }
@@ -56,13 +58,15 @@ export default function FolioScreen() {
   };
   const checkOut = async () => {
     const ok = await run(() => api.post(`/v1/rooms/stays/${id}/out`), 'Checked out — invoice ready');
-    if (ok) {
-      setDone(true);
-      after();
-    }
+    if (!ok) throw new Error('refused');
+    setDone(true);
+    after();
   };
-  const voidCharge = async (chargeId: string) => {
-    if (await run(() => api.post(`/v1/hotel/charges/${chargeId}/void`, { reason: 'Removed by owner' }), 'Charge removed')) after();
+  const voidCharge = async () => {
+    if (gone && (await run(() => api.post(`/v1/hotel/charges/${gone.id}/void`, { reason: gone.reason }), 'Charge removed'))) {
+      after();
+      setGone(null);
+    }
   };
   const shareBill = () => {
     const lines = f.lines.map((l) => `${l.description}: ${formatINR(l.amountPaise)}`).join('\n');
@@ -75,27 +79,36 @@ export default function FolioScreen() {
   return (
     <Screen title={`Room ${s.roomNumber} · ${s.guestName}`} subtitle={`${dateLabel(s.checkIn)} → ${dateLabel(s.checkOut)} · ${s.nights} night${s.nights > 1 ? 's' : ''}`} onRefresh={refresh} refreshing={refreshing}
       footer={s.status === 'in' && !done ? (
-        f.totals.balancePaise > 0 ? <BigButton icon="cash-plus" label={`Take payment ${formatINR(f.totals.balancePaise)}`} onPress={() => setPay({ amount: String(f.totals.balancePaise / 100), method: 'upi', reference: '' })} />
-        : <SlideToConfirm label="Slide to check out" onConfirm={checkOut} done={done} />
+        <View className="gap-2">
+          {f.totals.balancePaise > 0 ? <BigButton icon="cash-plus" label={`Take payment ${formatINR(f.totals.balancePaise)}`} onPress={() => setPay({ amount: String(f.totals.balancePaise / 100), method: 'upi', reference: '' })} /> : null}
+          <SlideToConfirm label="Slide to check out" onConfirm={checkOut} done={done} />
+        </View>
       ) : <BigButton variant="soft" icon="share-variant" label="Share bill" onPress={shareBill} />}
     >
       <View className="flex-row flex-wrap gap-2">
-        <Badge tone={s.status === 'in' ? 'green' : s.status === 'out' ? 'lavender' : 'blue'} label={s.status === 'in' ? 'In house' : s.status === 'out' ? 'Checked out' : 'Reserved'} />
+        <Badge tone={s.status === 'in' ? 'green' : s.status === 'out' ? 'lavender' : 'blue'} label={s.status === 'in' ? 'In house' : s.status === 'out' ? 'Checked out' : s.status === 'cancelled' ? 'Cancelled' : 'Reserved'} />
         <Badge tone="blue" label={MEAL_LABEL[s.mealPlan] ?? s.mealPlan} />
         {s.accountName ? <Badge tone="lavender" label={s.accountName} /> : null}
         {s.invoiceNo ? <Badge tone="grey" label={s.invoiceNo} /> : null}
+        {s.overdue ? <Badge tone="danger" label="Past check-out" /> : null}
+        {s.leftOwingPaise ? <Badge tone="danger" label={`Left owing ${formatINR(s.leftOwingPaise)}`} /> : null}
         {!s.idNumber ? <Badge tone="danger" label="ID missing" /> : null}
         {foreign && !s.formCDone ? <Badge tone="danger" label="Form C due" /> : null}
       </View>
 
       <Card tag="Bill">
         {f.lines.map((l, i) => (
-          <View key={l.id ?? `${l.kind}${i}`} className="flex-row items-center py-1.5">
+          <View key={l.id ?? `${l.kind}${i}`} className="flex-row items-center py-2">
             <View className="flex-1">
               <AppText weight="medium" numberOfLines={2}>{l.description}</AppText>
               <AppText variant="tag" tone="muted">{KIND_LABEL[l.kind] ?? l.kind} · GST {l.gstPercent}%</AppText>
             </View>
-            <AppText weight="bold" tone={l.amountPaise < 0 ? 'success' : 'ink'} tabular onLongPress={l.id && can('approvals.manage') && s.status === 'in' ? () => void voidCharge(l.id!) : undefined}>{formatINR(l.amountPaise)}</AppText>
+            <AppText weight="bold" tone={l.amountPaise < 0 ? 'success' : 'ink'} tabular>{formatINR(l.amountPaise)}</AppText>
+            {l.id && can('approvals.manage') && s.status === 'in' ? (
+              <PressScale onPress={() => setGone({ id: l.id!, description: l.description, reason: '' })} accessibilityRole="button" accessibilityLabel={`Remove ${l.description}`} className="h-12 w-12 items-center justify-center">
+                <Icon name="close" size={20} color={color.inkMuted} />
+              </PressScale>
+            ) : null}
           </View>
         ))}
         <Divider />
@@ -103,20 +116,20 @@ export default function FolioScreen() {
         {f.totals.taxes.map((t) => <KeyValue key={t.rate} k={`GST ${t.rate}% (CGST + SGST)`} v={formatINR(t.total)} />)}
         <KeyValue k="Total" v={formatINR(f.totals.totalPaise)} bold />
         <KeyValue k="Paid" v={formatINR(f.totals.paidPaise)} tone="success" />
-        <KeyValue k="Balance" v={formatINR(f.totals.balancePaise)} bold tone={f.totals.balancePaise > 0 ? 'danger' : 'success'} />
-        {can('approvals.manage') && s.status === 'in' ? <AppText variant="tag" tone="subtle" className="mt-1">Long-press an extra charge to remove it.</AppText> : null}
+        <KeyValue k={f.totals.balancePaise < 0 ? 'To give back' : 'Balance'} v={formatINR(Math.abs(f.totals.balancePaise))} bold tone={f.totals.balancePaise > 0 ? 'danger' : 'success'} />
       </Card>
       {s.status === 'in' ? (
-        <View className="flex-row gap-3">
+        <View className="flex-row gap-2">
           <View className="flex-1"><BigButton compact variant="soft" icon="plus" label="Add charge" onPress={() => setCharge({ kind: 'laundry', description: '', amount: '', gst: '18' })} /></View>
           <View className="flex-1"><BigButton compact variant="soft" icon="cash-plus" label="Payment" onPress={() => setPay({ amount: '', method: 'upi', reference: '' })} /></View>
         </View>
       ) : null}
       {f.payments.length ? (
         <Card tag="Payments">
-          {f.payments.map((p) => <ListRow key={p.id} icon="cash-check" iconBg={pastel.leafSoft} iconColor={pastel.leafText} title={formatINR(p.amountPaise)} subtitle={`${p.method.toUpperCase()}${p.reference ? ` · ${p.reference}` : ''} · ${dateLabel(p.at.slice(0, 10) as never)}`} />)}
+          {f.payments.map((p) => <ListRow key={p.id} icon={p.amountPaise < 0 ? 'cash-refund' : 'cash-check'} iconBg={p.amountPaise < 0 ? color.warningSoft : color.successSoft} iconColor={p.amountPaise < 0 ? color.warning : color.success} title={p.amountPaise < 0 ? `Gave back ${formatINR(-p.amountPaise)}` : formatINR(p.amountPaise)} subtitle={`${p.method.toUpperCase()}${p.reference ? ` · ${p.reference}` : ''} · ${dateLabel(p.at.slice(0, 10) as never)}`} />)}
         </Card>
       ) : null}
+      {can('approvals.manage') && f.totals.paidPaise > 0 && (f.totals.balancePaise < 0 || s.status === 'reserved' || s.status === 'cancelled') ? <BigButton compact variant="secondary" icon="cash-refund" label="Give money back" onPress={() => setPay({ amount: String((f.totals.balancePaise < 0 ? -f.totals.balancePaise : f.totals.paidPaise) / 100), method: 'cash', reference: '', refund: true })} /> : null}
       <Card tag="Guest register" title={s.idNumber ? `${ID_LABEL[s.idType ?? ''] ?? 'ID'} ····${s.idNumber.slice(-4)}` : 'ID not entered'} right={<BigButton compact variant="soft" icon="pencil-outline" label="Edit" onPress={() => setGuest({ idType: s.idType, idNumber: s.idNumber ?? '', address: s.address ?? '', nationality: s.nationality || 'Indian', mealPlan: s.mealPlan, adults: String(s.adults), formCDone: s.formCDone })} />}>
         <KeyValue k="Guests" v={`${s.adults} adult${s.adults > 1 ? 's' : ''}${s.children ? ` + ${s.children} child` : ''}`} />
         <KeyValue k="Nationality" v={s.nationality || 'Indian'} />
@@ -129,7 +142,7 @@ export default function FolioScreen() {
           <>
             <ChipPicker options={FOLIO_KINDS.filter((k) => k !== 'discount' || can('approvals.manage')).map((k) => ({ value: k, label: KIND_LABEL[k] ?? k }))} value={charge.kind} onChange={(v) => setCharge({ ...charge, kind: v, gst: v === 'discount' ? charge.gst : ['restaurant', 'cafe', 'room_service'].includes(v) ? '5' : '18', description: charge.description || (KIND_LABEL[v] ?? '') })} scroll />
             <TextField label="Description" value={charge.description} onChangeText={(v) => setCharge({ ...charge, description: v })} error={fields.description} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Amount (before GST)" prefix="₹" value={charge.amount} onChangeText={(v) => setCharge({ ...charge, amount: v })} keyboardType="decimal-pad" error={fields.amountPaise} /></View>
               <View className="flex-1"><TextField label="GST %" value={charge.gst} onChangeText={(v) => setCharge({ ...charge, gst: v })} keyboardType="decimal-pad" /></View>
             </View>
@@ -137,13 +150,21 @@ export default function FolioScreen() {
           </>
         ) : null}
       </Sheet>
-      <Sheet visible={!!pay} onClose={() => setPay(null)} title="Record a payment">
+      <Sheet visible={!!pay} onClose={() => setPay(null)} title={pay?.refund ? 'Give money back' : 'Record a payment'}>
         {pay ? (
           <>
             <TextField label="Amount" prefix="₹" value={pay.amount} onChangeText={(v) => setPay({ ...pay, amount: v })} keyboardType="decimal-pad" error={fields.amountPaise} />
             <ChipPicker options={METHODS} value={pay.method} onChange={(v) => setPay({ ...pay, method: v })} scroll />
             <TextField label="Reference (UPI ref, card last 4…)" value={pay.reference} onChangeText={(v) => setPay({ ...pay, reference: v })} />
-            <BigButton variant="success" icon="check" label="Save payment" onPress={addPay} loading={busy} disabled={!rupeesToPaise(pay.amount)} disabledReason="Enter the amount" />
+            <BigButton variant="success" icon="check" label={pay.refund ? 'Save refund' : 'Save payment'} onPress={addPay} loading={busy} disabled={!rupeesToPaise(pay.amount)} disabledReason="Enter the amount" />
+          </>
+        ) : null}
+      </Sheet>
+      <Sheet visible={!!gone} onClose={() => setGone(null)} title={gone ? `Remove ${gone.description}?` : ''}>
+        {gone ? (
+          <>
+            <TextField label="Why" value={gone.reason} onChangeText={(v) => setGone({ ...gone, reason: v })} placeholder="Added by mistake" error={fields.reason} />
+            <BigButton variant="danger" icon="close-circle-outline" label="Remove from bill" onPress={voidCharge} loading={busy} disabled={gone.reason.trim().length < 3} disabledReason="Say why, for the record" />
           </>
         ) : null}
       </Sheet>
@@ -153,7 +174,7 @@ export default function FolioScreen() {
             <ChipPicker label="ID type" options={ID_TYPES.map((t) => ({ value: t, label: ID_LABEL[t] ?? t }))} value={guest.idType} onChange={(v) => setGuest({ ...guest, idType: v })} scroll />
             <TextField label="ID number" value={guest.idNumber} onChangeText={(v) => setGuest({ ...guest, idNumber: v })} autoCapitalize="characters" />
             <TextField label="Home address" value={guest.address} onChangeText={(v) => setGuest({ ...guest, address: v })} multiline />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Nationality" value={guest.nationality} onChangeText={(v) => setGuest({ ...guest, nationality: v })} /></View>
               <View className="flex-1"><TextField label="Adults" value={guest.adults} onChangeText={(v) => setGuest({ ...guest, adults: v })} keyboardType="number-pad" /></View>
             </View>
