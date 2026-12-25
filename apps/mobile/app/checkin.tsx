@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { ZoomIn } from 'react-native-reanimated';
-import { AppText, BigButton, Card, Icon, Screen, TextField, useShake } from '@/components';
+import { AppText, BigButton, Card, Icon, IconTile, QrCode, Scanner, Screen, Sheet, TextField, useShake } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { hhmm } from '@/lib/labels3';
@@ -18,9 +18,22 @@ export default function CheckIn() {
   const { style: wobble, shake } = useShake();
   const [code, setCode] = useState('');
   const { run, busy, fields } = useSubmit();
+  const [scan, setScan] = useState(false);
+  const [card, setCard] = useState<{ name: string; code: string } | null>(null);
+  const showCard = async () => {
+    const b = await run(() => api.get<{ name: string; code: string }>('/v1/hr/badge'));
+    if (b) setCard(b);
+  };
+  const scanned = (v: string) => {
+    const c = /^AFC\.(\d{6})$/.exec(v)?.[1];
+    setScan(false);
+    if (c) void go(c);
+    else shake();
+  };
   const [done, setDone] = useState<{ action: 'in' | 'out'; at: string; name: string } | null>(null);
-  const go = async () => {
-    const r = await run(() => api.post<{ action: 'in' | 'out'; at: string; name: string }>('/v1/hr/checkin', { code, want: my?.next === 'done' ? undefined : my?.next }));
+  /** After a check-out, coming back the same day checks in again and keeps the gap as a break. */
+  const go = async (typed = code) => {
+    const r = await run(() => api.post<{ action: 'in' | 'out'; at: string; name: string }>('/v1/hr/checkin', { code: typed, want }));
     if (r) {
       setDone(r);
       invalidate('/v1/hr', '/v1/dashboard');
@@ -47,7 +60,7 @@ export default function CheckIn() {
       </Screen>
     );
   return (
-    <Screen title={want === 'out' ? 'Check out' : 'Check in'} footer={<BigButton icon={want === 'out' ? 'logout-variant' : 'login-variant'} label={want === 'out' ? 'Check out' : 'Check in'} onPress={go} loading={busy} disabled={code.length !== 6} disabledReason="Type all 6 digits" />}>
+    <Screen title={want === 'out' ? 'Check out' : 'Check in'} footer={<BigButton icon={want === 'out' ? 'logout-variant' : 'login-variant'} label={want === 'out' ? 'Check out' : 'Check in'} onPress={() => go()} loading={busy} disabled={code.length !== 6} disabledReason="Type all 6 digits, or scan" />}>
       {my && !my.staff ? (
         <Card quiet>
           <AppText weight="bold">Your login is not linked to a staff name yet</AppText>
@@ -56,16 +69,27 @@ export default function CheckIn() {
       ) : null}
       {my?.next === 'done' ? (
         <Card quiet>
-          <AppText weight="bold">You are done for today</AppText>
-          <AppText variant="caption" tone="muted">In {hhmm(my.today?.checkInAt)}, out {hhmm(my.today?.checkOutAt)}. If that is wrong, ask your manager to correct it.</AppText>
+          <AppText weight="bold">You checked out today</AppText>
+          <AppText variant="caption" tone="muted">In {hhmm(my.today?.checkInAt)}, out {hhmm(my.today?.checkOutAt)}. Back for another shift? Check in again below.</AppText>
         </Card>
       ) : null}
-      <Card quiet>
-        <AppText tone="muted">Ask your manager to open “Attendance code” on their phone, and type the 6 digits you see.</AppText>
-      </Card>
+      <View className="flex-row gap-2">
+        <IconTile icon="qrcode-scan" label="Scan the entrance phone" onPress={() => setScan(true)} testID="scan-kiosk" />
+        <IconTile icon="card-account-details-outline" label="My QR code" onPress={() => void showCard()} testID="my-qr" />
+      </View>
+      <AppText tone="muted">Or type the 6 digits on the entrance phone.</AppText>
       <Animated.View style={wobble}>
-      <TextField label="Code" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoFocus maxLength={6} placeholder="000000" style={{ fontSize: 34, letterSpacing: 10, fontFamily: 'NotoSans-Bold', textAlign: 'center' }} error={fields.code} />
+      <TextField label="Code" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" maxLength={6} placeholder="000000" style={{ fontSize: 34, letterSpacing: 10, fontFamily: 'NotoSans-Bold', textAlign: 'center' }} error={fields.code} />
       </Animated.View>
+      <Sheet visible={scan} onClose={() => setScan(false)} title="Scan the entrance phone">{scan ? <Scanner onCode={scanned} /> : null}</Sheet>
+      <Sheet visible={!!card} onClose={() => setCard(null)} title={card?.name}>
+        {card ? (
+          <View className="items-center gap-4 pb-4">
+            <QrCode value={card.code} label="My staff QR code" size={260} />
+            <AppText tone="muted" className="text-center">Show this to the entrance phone.</AppText>
+          </View>
+        ) : null}
+      </Sheet>
     </Screen>
   );
 }
