@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { EVENT_TYPES, LEAD_SOURCES, SLOTS, type IsoDate } from '@atithi/shared';
 import { AppText, BigButton, Card, ChipPicker, DateField, Icon, Screen, SwitchRow, TextField } from '@/components';
-import { color } from '@/theme';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { invalidate } from '@/lib/store';
 import { EVENT_LABEL, formatINR, rupeesToPaise, SLOT_LABEL, SOURCE_LABEL } from '@/lib/format';
@@ -16,6 +16,7 @@ type Sl = (typeof SLOTS)[number];
 
 /** New lead. Paste a WhatsApp / Instagram message and the form fills itself (parsed on the server, nothing saved until you tap Save). */
 export default function NewLead() {
+  useTheme();
   const { run, busy, fields } = useSubmit();
   const [paste, setPaste] = useState('');
   const [filled, setFilled] = useState<string[]>([]);
@@ -69,8 +70,8 @@ export default function NewLead() {
 
   return (
     <Screen title="New lead" footer={<BigButton icon="content-save-outline" label="Save lead" onPress={save} loading={busy} testID="save-lead" />}>
-      <Card tag="Fastest way" title="Paste the enquiry" green>
-        <View className="gap-3">
+      <Card tag="Fastest way" title="Paste the enquiry" quiet>
+        <View className="gap-2">
           <TextField label="WhatsApp / Instagram message" value={paste} onChangeText={setPaste} multiline placeholder={'Hi, I am Priya Sharma 9876543210. Need hall for wedding on 14 Feb evening, around 400 guests, budget 6 lakh'} />
           <BigButton variant="soft" icon="auto-fix" label="Fill the form for me" onPress={parse} disabled={paste.trim().length < 5} disabledReason="Paste the message first" />
           {filled.length ? (
@@ -89,7 +90,7 @@ export default function NewLead() {
       <DateField label="Event date" value={eventDate} onChange={setEventDate} error={fields.eventDate} />
       <ChipPicker label="Slot" options={SLOTS.map((v) => ({ value: v, label: SLOT_LABEL[v]! }))} value={slot} onChange={setSlot} />
       <SwitchRow title="Date is flexible" subtitle="They can move the date if needed" value={flexible} onChange={setFlexible} />
-      <View className="flex-row gap-3">
+      <View className="flex-row gap-2">
         <View className="flex-1">
           <TextField label="Guests" value={guests} onChangeText={setGuests} keyboardType="number-pad" error={fields.guests} />
         </View>
