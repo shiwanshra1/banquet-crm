@@ -27,11 +27,12 @@ export interface EnquiryStats {
   heatmap: number[][]; followUps: { total: number; onTime: number; overdue: number; onTimePct: number };
 }
 
-export interface FloorRoom { id: string; number: string; floor: string; type: string; hkStatus: string; state: 'occupied' | 'arriving' | 'departing' | 'vacant'; guest?: string }
+export interface FloorRoom { id: string; number: string; floor: string; type: string; hkStatus: string; state: 'occupied' | 'overdue' | 'arriving' | 'departing' | 'vacant'; guest?: string }
 export interface Command {
   today: string; name?: string;
-  rooms: { total: number; sellable: number; occupied: number; occupancyPct: number; arrivals: number; departures: number; inHouse: number; floorMap: FloorRoom[]; hk: { dirty: number; outOfOrder: number } };
-  money: { todayPaise: number; todayByStream: { rooms: number; fnb: number; banquet: number }; mtdPaise: number; targetPaise: number; targetPct: number | null; projectedPaise: number;
+  rooms: { total: number; sellable: number; occupied: number; occupancyPct: number; arrivals: number; departures: number; overdue: number; inHouse: number; floorMap: FloorRoom[]; hk: { dirty: number; outOfOrder: number } };
+  showMoney: boolean;
+  money?: { todayPaise: number; todayByStream: { rooms: number; fnb: number; banquet: number }; mtdPaise: number; targetPaise: number; targetPct: number | null; projectedPaise: number;
     last14: { date: string; totalPaise: number; roomsPaise: number; fnbPaise: number; banquetPaise: number }[] };
   outlets: { id: string; name: string; type: string; todayPaise: number; mtdPaise: number; targetPaise: number; targetPct: number | null }[];
   people: { byDept: { department: string; total: number; present: number }[]; present: number; total: number; suggested: { housekeeping: number; service: number; kitchen: number; frontDesk: number; reasons: string[] } };
@@ -45,12 +46,12 @@ export interface Command {
 }
 export interface Forecast { nights: { date: string; booked: number; expected: number; rooms: number; occupancyPct: number; reasons: string[]; weekend: boolean; rates: { roomTypeId: string; name: string; basePaise: number; suggestedPaise: number; multiplier: number; reasons: string[] }[] }[]; historyNights: number }
 
-export interface HkRoom { id: string; number: string; floor: string; type: string; hkStatus: string; hkNote: string; updatedAt?: string; updatedBy?: string; occupancy: 'occupied' | 'arriving' | 'departing' | 'vacant'; guests?: number }
+export interface HkRoom { id: string; number: string; floor: string; type: string; hkStatus: string; hkNote: string; updatedAt?: string; updatedBy?: string; occupancy: 'occupied' | 'overdue' | 'arriving' | 'departing' | 'vacant'; guests?: number }
 export interface Ticket { id: string; kind: string; title: string; detail: string; roomId?: string; roomNumber?: string; location: string; priority: string; status: string; assignedStaffId?: string; assignedName?: string; roomBlocked: boolean; createdAt: string; byName: string; doneAt?: string; resolution: string }
 export interface RoomType { id: string; name: string; beds: string; maxAdults: number; maxChildren: number; baseRatePaise: number; weekendRatePaise?: number; extraBedPaise: number; amenities: string[]; active: boolean; rooms: number }
 export interface Stay3 {
   id: string; roomId: string; roomNumber: string; guestName: string; guestPhone: string; checkIn: string; checkOut: string; nights: number; ratePaise: number; gstPercent: number; status: string; totalPaise: number;
-  mealPlan: string; adults: number; children: number; extraBeds: number; source: string; nationality: string; idType?: string; idNumber?: string; address?: string; formCDone: boolean; accountName?: string; roomType?: string; invoiceNo?: string;
+  mealPlan: string; adults: number; children: number; extraBeds: number; source: string; nationality: string; idType?: string; idNumber?: string; address?: string; formCDone: boolean; accountName?: string; roomType?: string; invoiceNo?: string; overdue?: boolean; leftOwingPaise?: number;
 }
 export interface Folio {
   stay: Stay3;
@@ -67,5 +68,5 @@ export interface DaySummary {
   pettyCashPaise: number; cashExpectedPaise: number;
   pending: { notArrived: { id: string; guestName: string; room: string }[]; notCheckedOut: { id: string; guestName: string; room: string }[] };
 }
-export interface BoardRow { id: string; name: string; title: string; department: string; outletId: string | null; assignment: string; state: 'in' | 'left' | 'not_in' | 'off'; inAt?: string; outAt?: string; shift?: string; openTasks: number; doneToday: number; last30: { daysPresent: number; tasksDone: number; enquiries: number } }
+export interface BoardRow { id: string; name: string; title: string; department: string; outletId: string | null; assignment: string; state: 'in' | 'left' | 'not_in' | 'off' | 'leave' | 'absent'; inAt?: string; outAt?: string; shift?: string; openTasks: number; doneToday: number; last30: { daysPresent: number; tasksDone: number; enquiries: number } }
 export interface Place { id: string; name: string; type: string; items: number; valuePaise: number; wastage30Paise: number }
