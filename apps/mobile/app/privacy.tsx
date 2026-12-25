@@ -35,12 +35,12 @@ export default function Privacy() {
         <SwitchRow title="Product updates" value={marketing} onChange={(v) => void saveConsent(v, analytics)} />
         <SwitchRow title="Anonymous usage stats" value={analytics} onChange={(v) => void saveConsent(marketing, v)} />
       </Card>
-      <Card title="Download my data" green>
-        <AppText variant="caption" tone="muted" className="mb-3">Your profile, properties and your activity log as a file you can save or send.</AppText>
+      <Card title="Download my data" quiet>
+        <AppText variant="caption" tone="muted" className="mb-2">Your profile, properties and your activity log as a file you can save or send.</AppText>
         <BigButton variant="secondary" icon="download-outline" label="Download" onPress={exportData} loading={busy} />
       </Card>
       <Card title="Delete my account">
-        <AppText variant="caption" tone="muted" className="mb-3">Removes your login and personal details. Bookings you made stay with the property (the business needs them for GST records). If you are the only owner, add another owner first.</AppText>
+        <AppText variant="caption" tone="muted" className="mb-2">Removes your login and personal details. Bookings you made stay with the property (the business needs them for GST records). If you are the only owner, add another owner first.</AppText>
         <HoldToConfirm label="Hold to delete my account" holdLabel="Keep holding… this cannot be undone" onConfirm={del} testID="delete-account" />
       </Card>
     </Screen>
