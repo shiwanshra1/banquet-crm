@@ -10,7 +10,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { I18nProvider } from '@/i18n/context';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { SessionProvider, useSession } from '@/lib/session';
-import { ToastProvider } from '@/components';
+import { ConfirmHost, ToastProvider, TourHost } from '@/components';
+import { color, ThemeProvider, useTheme } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -35,26 +36,38 @@ function Gate() {
   return null;
 }
 
+/** Apple-style push: the new screen slides over, the old one parallaxes behind. */
+function Pages() {
+  useTheme();
+  return (
+    <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right', gestureEnabled: true, contentStyle: { backgroundColor: color.background } }}>
+      <Stack.Screen name="menu" options={{ animation: 'slide_from_left' }} />
+      <Stack.Screen name="search" options={{ animation: 'fade' }} />
+    </Stack>
+  );
+}
+
 export default function RootLayout() {
   const [loaded, error] = useFonts({ NotoSans: NotoSans_400Regular, 'NotoSans-Medium': NotoSans_500Medium, 'NotoSans-Bold': NotoSans_700Bold });
   if (!loaded && !error) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <ThemeProvider>
         <I18nProvider>
           <AuthProvider>
             <SessionProvider>
               <ToastProvider>
-                <StatusBar style="dark" />
+                <StatusBar style="light" />
                 <Gate />
-                {/* Apple-style push: the new screen slides over, the old one parallaxes behind. */}
-                <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right', gestureEnabled: true, contentStyle: { backgroundColor: '#F3FAF6' } }}>
-                  <Stack.Screen name="menu" options={{ presentation: 'modal', animation: 'slide_from_left' }} />
-                </Stack>
+                <Pages />
+                <TourHost />
+                <ConfirmHost />
               </ToastProvider>
             </SessionProvider>
           </AuthProvider>
         </I18nProvider>
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
