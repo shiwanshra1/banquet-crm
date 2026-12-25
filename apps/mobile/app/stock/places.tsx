@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AppText, Badge, BigButton, Card, ChipPicker, Divider, EmptyState, ErrorBanner, Icon, ListRow, Loading, PressScale, Screen, Segmented, Sheet, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, Divider, EmptyState, Icon, ListRow, Pending, PressScale, Screen, Segmented, Sheet, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -18,10 +18,11 @@ interface Transfer { id: string; at: string; note: string; to: string; byName: s
 
 /** Stock per place (main store + each outlet with its own store), send stock between them, use or waste at an outlet. */
 export default function Places() {
+  useTheme();
   const { can } = useSession();
   const { data, error, refresh, refreshing } = useApi<Locations>('/v1/stock/locations');
   const [loc, setLoc] = useState('main');
-  const { data: at } = useApi<AtPlace>(`/v1/stock/at/${loc}`);
+  const { data: at, error: atError, refresh: atRefresh } = useApi<AtPlace>(`/v1/stock/at/${loc}`);
   const { data: tr } = useApi<{ transfers: Transfer[] }>('/v1/stock/transfers');
   const [tab, setTab] = useState<'stock' | 'moves'>('stock');
   const [send, setSend] = useState<{ to?: string; qty: Record<string, string>; note: string } | null>(null);
@@ -46,7 +47,7 @@ export default function Places() {
       } else await run(() => Promise.reject(e));
     }
   };
-  if (!data) return <Screen title="Stock by place">{error ? <ErrorBanner error={error} onRetry={refresh} /> : <Loading />}</Screen>;
+  if (!data) return <Screen title="Stock by place"><Pending error={error} onRetry={refresh} shape={['tiles', 'list']} /></Screen>;
   const places = data.locations;
   const here = places.find((p) => p.id === loc);
   const items = (at?.items ?? []).filter((i) => i.onHand > 0 || loc === 'main');
@@ -54,17 +55,17 @@ export default function Places() {
   return (
     <Screen title="Stock by place" subtitle="Main store and outlet stores" onRefresh={refresh} refreshing={refreshing}
       footer={can('inventory.manage') && places.length > 1 ? (
-        <View className="flex-row gap-3">
+        <View className="flex-row gap-2">
           <View className="flex-1"><BigButton icon="truck-fast-outline" label="Send stock" onPress={() => setSend({ to: loc === 'main' ? places[1]?.id : 'main', qty: {}, note: '' })} /></View>
           {loc !== 'main' ? <View className="flex-1"><BigButton variant="secondary" icon="silverware-fork-knife" label="Use / waste" onPress={() => setUse({ type: 'issue', qty: {}, reason: '' })} /></View> : null}
         </View>
       ) : undefined}
     >
-      <View className="flex-row flex-wrap gap-3">
+      <View className="flex-row flex-wrap gap-2">
         {places.map((p) => (
-          <PressScale key={p.id} onPress={() => setLoc(p.id)} accessibilityRole="button" accessibilityState={{ selected: loc === p.id }} className={`gap-1 rounded-card border p-3 ${loc === p.id ? 'border-primary bg-primary-soft' : 'border-border bg-surface'}`} style={{ width: '47%' }}>
+          <PressScale key={p.id} onPress={() => setLoc(p.id)} accessibilityRole="button" accessibilityState={{ selected: loc === p.id }} className={`gap-1 rounded-card border p-4 ${loc === p.id ? 'border-primary bg-primary-soft' : 'border-border bg-surface'}`} style={{ width: '47%' }}>
             <View className="flex-row items-center gap-2">
-              <Icon name={(OUTLET_ICON[p.type] ?? 'store-outline') as IconName} size={20} color={pastel.blueText} />
+              <Icon name={(OUTLET_ICON[p.type] ?? 'store-outline') as IconName} size={20} color={color.primary} />
               <AppText weight="bold" numberOfLines={1} className="flex-1">{p.name}</AppText>
             </View>
             <AppText variant="caption" tone="muted">{p.items} items · {formatINR(p.valuePaise)}</AppText>
@@ -73,10 +74,10 @@ export default function Places() {
         ))}
       </View>
       {data.sharing.length ? <AppText variant="caption" tone="muted">{data.sharing.map((s) => `${s.name} uses ${nameOf(s.uses)}`).join(' · ')}</AppText> : null}
-      {places.length === 1 ? <Card green><AppText variant="caption">Add outlets with their own kitchen/store in Setup to keep separate stock.</AppText></Card> : null}
+      {places.length === 1 ? <Card quiet><AppText variant="caption">Add outlets with their own kitchen/store in Set up property to keep separate stock.</AppText></Card> : null}
       <Segmented options={[{ value: 'stock', label: `At ${here?.name ?? 'store'}` }, { value: 'moves', label: 'Transfers' }]} value={tab} onChange={setTab} />
       {tab === 'stock' ? (
-        !at ? <Loading /> : !items.length ? <EmptyState icon="package-variant" title="Nothing here yet" body={loc === 'main' ? 'Add items in Stock.' : 'Send stock from the main store.'} /> : (
+        !at ? <Pending error={atError} onRetry={atRefresh} shape={['tiles', 'list']} /> : !items.length ? <EmptyState icon="package-variant" title="Nothing here yet" body={loc === 'main' ? 'Add items in Stock.' : 'Send stock from the main store.'} /> : (
           <Card>
             {items.map((i, k) => (
               <View key={i.id}>
@@ -97,7 +98,7 @@ export default function Places() {
           <>
             <ChipPicker label="To" options={places.filter((p) => p.id !== loc).map((p) => ({ value: p.id, label: p.name }))} value={send.to} onChange={(v) => setSend({ ...send, to: v })} scroll />
             {(at?.items ?? []).filter((i) => i.onHand > 0).map((i) => (
-              <View key={i.id} className="flex-row items-center gap-3">
+              <View key={i.id} className="flex-row items-center gap-2">
                 <View className="flex-1"><AppText weight="medium">{i.name}</AppText><AppText variant="caption" tone="muted">have {qty(i.onHand, i.unit)}</AppText></View>
                 <View style={{ width: 110 }}><TextField label={i.unit} value={send.qty[i.id] ?? ''} onChangeText={(v) => setSend({ ...send, qty: { ...send.qty, [i.id]: v } })} keyboardType="decimal-pad" /></View>
               </View>
@@ -114,7 +115,7 @@ export default function Places() {
           <>
             <Segmented options={[{ value: 'issue', label: 'Used in kitchen' }, { value: 'wastage', label: 'Wasted' }]} value={use.type} onChange={(v) => setUse({ ...use, type: v })} />
             {items.map((i) => (
-              <View key={i.id} className="flex-row items-center gap-3">
+              <View key={i.id} className="flex-row items-center gap-2">
                 <View className="flex-1"><AppText weight="medium">{i.name}</AppText><AppText variant="caption" tone="muted">have {qty(i.onHand, i.unit)}</AppText></View>
                 <View style={{ width: 110 }}><TextField label={i.unit} value={use.qty[i.id] ?? ''} onChangeText={(v) => setUse({ ...use, qty: { ...use.qty, [i.id]: v } })} keyboardType="decimal-pad" /></View>
               </View>
