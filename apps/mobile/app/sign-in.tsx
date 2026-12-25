@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { AppText, BigButton, Card, Icon, Sheet, TextField, useToast } from '@/components';
@@ -28,7 +29,7 @@ function HallArt() {
 }
 
 export default function SignIn() {
-  useTheme();
+  const { scheme } = useTheme();
   const { t, lang, setLang } = useT();
   const { signInGoogle, signInDemo } = useAuth();
   const toast = useToast();
@@ -48,6 +49,8 @@ export default function SignIn() {
   };
   return (
     <View className="flex-1 bg-background px-4" style={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }}>
+      {/* The only screen without the navy header, so the clock and battery need dark icons in light mode. */}
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <View className="flex-row justify-end">
         <BigButton compact variant="soft" icon="translate" label={lang === 'en' ? 'हिंदी' : 'English'} onPress={() => setLang(lang === 'en' ? 'hi' : 'en')} />
       </View>
