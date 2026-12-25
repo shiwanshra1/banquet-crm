@@ -23,6 +23,9 @@ Node 22, pnpm 10, JDK 17, Android Studio (SDK 36, CMake 3.31.6, an emulator), Gi
 4. APK, in Git Bash: `bash scripts/build-apk.sh "$(pwd)"`. It builds what is on GitHub, so push first.
    Result: `C:\af\apps\mobile\android\app\build\outputs\apk\release\app-release.apk`
 
+If the Windows user name has a space, the script makes a folder link `C:\sdk` to the Android SDK. Keep it. Set `JAVA_HOME`
+to JDK 17 first. With 16 GB of memory and other apps closed, a first build took 17 minutes.
+
 The APK is signed with the standard Android debug key, which is the same on every laptop, so Google sign-in keeps
 working and the new APK installs over the old one. Make a private key before publishing on the Play Store.
 
