@@ -55,6 +55,9 @@ me.delete('/', async (c) => {
   if (soleOwner) throw new ApiError(409, 'sole_owner', 'You are the only owner of a property. Make someone else owner first.');
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM members WHERE uid = ?').bind(uid),
+    c.env.DB.prepare('DELETE FROM join_requests WHERE uid = ?').bind(uid),
+    c.env.DB.prepare('UPDATE staff SET uid = NULL WHERE uid = ?').bind(uid),
+    ...(c.get('caller').email ? [c.env.DB.prepare('DELETE FROM preapproved WHERE email = ?').bind(c.get('caller').email!.toLowerCase())] : []),
     c.env.DB.prepare('DELETE FROM users WHERE uid = ?').bind(uid),
     c.env.DB.prepare("UPDATE audit_log SET uid = 'erased' WHERE uid = ?").bind(uid),
   ]);
