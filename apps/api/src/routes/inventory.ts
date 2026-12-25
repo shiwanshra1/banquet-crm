@@ -5,7 +5,7 @@ import {
 } from '@atithi/shared';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { all, audit, first, jsonArr, newId, nowIso } from '../lib/db';
+import { IN_LIST, all, audit, first, jsonArr, list, newId, nowIso } from '../lib/db';
 import { ApiError, notFound, parse, parsePatch } from '../lib/errors';
 import { requireOrg, requirePerm } from '../middleware/auth';
 
@@ -15,7 +15,7 @@ const manage = requirePerm('inventory.manage');
 
 const LOOKBACK_DAYS = 28;
 
-interface ItemRow { id: string; name: string; category: string; unit: Unit; reorder_level: number; cost_paise: number; shelf_life_days: number; on_hand: number; used: number }
+interface ItemRow { id: string; name: string; category: string; unit: Unit; reorder_level: number; cost_paise: number; shelf_life_days: number; on_hand: number; main_qty: number; used: number }
 
 /** Items with on-hand (ledger sum) and outflow over the look-back window. One query. */
 async function itemsWithStock(db: D1Database, orgId: string) {
@@ -24,6 +24,7 @@ async function itemsWithStock(db: D1Database, orgId: string) {
     db,
     `SELECT i.id, i.name, i.category, i.unit, i.reorder_level, i.cost_paise, i.shelf_life_days,
        COALESCE((SELECT SUM(m.qty) FROM stock_moves m WHERE m.item_id = i.id), 0) AS on_hand,
+       COALESCE((SELECT SUM(m.qty) FROM stock_moves m WHERE m.item_id = i.id AND m.location_id IS NULL), 0) AS main_qty,
        COALESCE((SELECT -SUM(m.qty) FROM stock_moves m WHERE m.item_id = i.id AND m.type IN ('issue', 'wastage') AND m.created_at >= ?), 0) AS used
      FROM items i WHERE i.org_id = ? AND i.active = 1 ORDER BY i.name`,
     since, orgId,
@@ -50,14 +51,14 @@ async function upcomingReservations(db: D1Database, orgId: string, days: number)
 
 // ── Items ─────────────────────────────────────────────────────────────────
 inventory.get('/items', async (c) => {
-  const days = Math.min(30, Math.max(1, Number(c.req.query('days') ?? 7)));
+  const days = Math.min(30, Math.max(1, Number(c.req.query('days') ?? 7) || 7));
   const [rows, reserved] = await Promise.all([itemsWithStock(c.env.DB, c.get('orgId')), upcomingReservations(c.env.DB, c.get('orgId'), days)]);
   const plan = reorderPlan(
     rows.map((r) => ({ itemId: r.id, name: r.name, unit: r.unit, onHand: round3(r.on_hand), reorderLevel: r.reorder_level, avgDailyUse: round3(r.used / LOOKBACK_DAYS), costPaise: r.cost_paise })),
     reserved, days,
   );
   const cat = new Map(rows.map((r) => [r.id, r]));
-  return c.json({ days, items: plan.map((p) => ({ ...p, category: cat.get(p.itemId)?.category, shelfLifeDays: cat.get(p.itemId)?.shelf_life_days })) });
+  return c.json({ days, items: plan.map((p) => ({ ...p, mainQty: round3(cat.get(p.itemId)?.main_qty ?? 0), category: cat.get(p.itemId)?.category, shelfLifeDays: cat.get(p.itemId)?.shelf_life_days })) });
 });
 
 inventory.post('/items', manage, async (c) => {
@@ -71,6 +72,10 @@ inventory.post('/items', manage, async (c) => {
 
 inventory.patch('/items/:id', manage, async (c) => {
   const b = parsePatch(ItemInput.partial().extend({ active: z.boolean().optional() }), await c.req.json());
+  if (b.unit !== undefined) {
+    const it = await first<{ unit: string; moves: number }>(c.env.DB, 'SELECT unit, (SELECT COUNT(*) FROM stock_moves m WHERE m.item_id = items.id) AS moves FROM items WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
+    if (it && it.unit !== b.unit && it.moves > 0) throw new ApiError(409, 'unit_in_use', `This item already has entries in ${it.unit}. Changing the unit would make old quantities wrong. Add a new item instead.`, { fields: { unit: 'Already in use' } });
+  }
   const cols: Record<string, unknown> = { name: b.name, category: b.category, unit: b.unit, reorder_level: b.reorderLevel, cost_paise: b.costPaise, shelf_life_days: b.shelfLifeDays, active: b.active === undefined ? undefined : b.active ? 1 : 0 };
   const set = Object.entries(cols).filter(([, v]) => v !== undefined);
   if (!set.length) return c.json({ ok: true });
@@ -89,39 +94,43 @@ inventory.get('/items/:id/moves', async (c) => {
 // ── Ledger ────────────────────────────────────────────────────────────────
 inventory.post('/moves', manage, async (c) => {
   const body = (await c.req.json()) as { moves?: unknown };
-  const list = parse(z.object({ moves: z.array(MoveInput).min(1).max(200) }), Array.isArray(body?.moves) ? body : { moves: [body] }).moves;
+  const adds = parse(z.object({ moves: z.array(MoveInput).min(1).max(200) }), Array.isArray(body?.moves) ? body : { moves: [body] }).moves;
   const orgId = c.get('orgId');
-  const ids = [...new Set(list.map((m) => m.itemId))];
-  const known = await all<{ id: string; on_hand: number }>(c.env.DB, `SELECT i.id, COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id = i.id), 0) AS on_hand FROM items i WHERE i.org_id = ? AND i.id IN (${ids.map(() => '?').join(',')})`, orgId, ...ids);
+  const ids = [...new Set(adds.map((m) => m.itemId))];
+  // These moves happen in the main store, so only what is in the main store counts (not the cafe's own shelf).
+  const known = await all<{ id: string; name: string; on_hand: number }>(c.env.DB, `SELECT i.id, i.name, COALESCE((SELECT SUM(qty) FROM stock_moves m WHERE m.item_id = i.id AND m.location_id IS NULL), 0) AS on_hand FROM items i WHERE i.org_id = ? AND i.id IN ${IN_LIST}`, orgId, list(ids));
+  const events = [...new Set(adds.map((m) => m.bookingId).filter((x): x is string => !!x))];
+  if (events.length && (await all(c.env.DB, `SELECT id FROM bookings WHERE org_id = ? AND id IN ${IN_LIST}`, orgId, list(events))).length !== events.length) throw notFound('Booking');
   if (known.length !== ids.length) throw notFound('Item');
   // Never issue or waste more than is on hand.
   const left = new Map(known.map((k) => [k.id, k.on_hand]));
-  for (const m of list) {
+  for (const m of adds) {
     const q = signedQty(m.type, m.qty);
     const after = round3((left.get(m.itemId) ?? 0) + q);
-    if (after < 0) throw new ApiError(409, 'not_enough_stock', 'Not enough stock for this.', { itemId: m.itemId, onHand: left.get(m.itemId) });
+    if (after < 0) throw new ApiError(409, 'not_enough_stock', `Only ${round3(left.get(m.itemId) ?? 0)} of ${known.find((k) => k.id === m.itemId)!.name} is left in the main store.`, { itemId: m.itemId, onHand: left.get(m.itemId) });
     left.set(m.itemId, after);
   }
   const at = nowIso();
   await c.env.DB.batch(
-    list.map((m) =>
+    adds.map((m) =>
       c.env.DB.prepare('INSERT INTO stock_moves (id, org_id, item_id, type, qty, unit_cost_paise, booking_id, reason, expires_on, note, by_uid, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(newId('mv'), orgId, m.itemId, m.type, signedQty(m.type, m.qty), m.unitCostPaise ?? null, m.bookingId ?? null, m.reason ?? null, m.expiresOn ?? null, m.note, c.get('caller').uid, at),
     ),
   );
-  return c.json({ added: list.length }, 201);
+  return c.json({ added: adds.length }, 201);
 });
 
-/** Physical count: differences become `adjust` moves. */
+/** Physical count of the main store (outlets count their own shelf under /stock): differences become `adjust` moves. */
 inventory.post('/count', manage, async (c) => {
   const { counts } = parse(CountInput, await c.req.json());
   const rows = await itemsWithStock(c.env.DB, c.get('orgId'));
-  const onHand = new Map(rows.map((r) => [r.id, r.on_hand]));
+  const onHand = new Map(rows.map((r) => [r.id, r.main_qty]));
+  if (new Set(counts.map((x) => x.itemId)).size !== counts.length) throw new ApiError(400, 'invalid', 'An item is in this count twice.');
   const at = nowIso();
   const diffs = counts.filter((x) => onHand.has(x.itemId)).map((x) => ({ itemId: x.itemId, diff: round3(x.counted - (onHand.get(x.itemId) ?? 0)) })).filter((d) => d.diff !== 0);
   if (diffs.length) {
     await c.env.DB.batch([
       ...diffs.map((d) => c.env.DB.prepare("INSERT INTO stock_moves (id, org_id, item_id, type, qty, note, by_uid, created_at) VALUES (?, ?, ?, 'adjust', ?, 'Stock count', ?, ?)").bind(newId('mv'), c.get('orgId'), d.itemId, d.diff, c.get('caller').uid, at)),
-      audit(c.env.DB, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'count', entity: 'inventory' }),
+      audit(c.env.DB, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'count', entity: 'inventory', summary: `Counted the main store: ${diffs.length} difference${diffs.length > 1 ? 's' : ''}` }),
     ]);
   }
   return c.json({ adjusted: diffs });
@@ -173,7 +182,15 @@ inventory.get('/packages', async (c) => {
   });
 });
 
+/** Every item must be this property's own, and appear once. */
+async function checkItems(db: D1Database, orgId: string, itemIds: string[]) {
+  const ids = [...new Set(itemIds)];
+  if (ids.length !== itemIds.length) throw new ApiError(400, 'invalid', 'The same item is on this list twice.', { fields: { lines: 'Item added twice' } });
+  if (ids.length && (await all(db, `SELECT id FROM items WHERE org_id = ? AND id IN ${IN_LIST}`, orgId, list(ids))).length !== ids.length) throw notFound('Item');
+}
+
 async function writePackage(db: D1Database, orgId: string, id: string, b: z.infer<typeof PackageInput>, create: boolean) {
+  await checkItems(db, orgId, b.lines.map((l) => l.itemId));
   const stmts = [
     create
       ? db.prepare('INSERT INTO packages (id, org_id, name, kind, plate_paise) VALUES (?, ?, ?, ?, ?)').bind(id, orgId, b.name, b.kind, b.platePaise)
@@ -225,6 +242,7 @@ inventory.get('/pos', async (c) => {
 inventory.post('/pos', manage, async (c) => {
   const b = parse(PoInput, await c.req.json());
   if (!(await first(c.env.DB, 'SELECT 1 AS x FROM vendors WHERE id = ? AND org_id = ?', b.vendorId, c.get('orgId')))) throw notFound('Vendor');
+  await checkItems(c.env.DB, c.get('orgId'), b.lines.map((l) => l.itemId));
   const id = newId('po');
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT INTO purchase_orders (id, org_id, vendor_id, status, expected_on, note, created_by, created_at) VALUES (?, ?, ?, 'draft', ?, ?, ?, ?)").bind(id, c.get('orgId'), b.vendorId, b.expectedOn ?? null, b.note, c.get('caller').uid, nowIso()),
@@ -236,23 +254,27 @@ inventory.post('/pos', manage, async (c) => {
 /** Mark sent / cancelled, or received: receiving books every line into stock as a purchase. */
 inventory.post('/pos/:id/:action{sent|cancelled|received}', manage, async (c) => {
   const action = c.req.param('action') as 'sent' | 'cancelled' | 'received';
-  const po = await first<{ id: string; status: string }>(c.env.DB, 'SELECT id, status FROM purchase_orders WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
+  const po = await first<{ id: string; status: string; vendor: string }>(c.env.DB, 'SELECT id, status, (SELECT name FROM vendors v WHERE v.id = purchase_orders.vendor_id) AS vendor FROM purchase_orders WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
   if (!po) throw notFound('Purchase order');
   if (po.status === 'received' || po.status === 'cancelled') throw new ApiError(409, 'closed', `This order is already ${po.status}.`);
   const at = nowIso();
-  const stmts = [c.env.DB.prepare(`UPDATE purchase_orders SET status = ?${action === 'received' ? ', received_at = ?' : ''} WHERE id = ?`).bind(...(action === 'received' ? [action, at, po.id] : [action, po.id]))];
+  const stmts: D1PreparedStatement[] = [];
+  const stillOpen = "EXISTS (SELECT 1 FROM purchase_orders WHERE id = ? AND status IN ('draft', 'sent'))";
   if (action === 'received') {
     const body = await c.req.json().catch(() => ({}));
-    const got = z.object({ lines: z.array(z.object({ itemId: z.string(), qty: z.number().min(0), expiresOn: z.string().optional() })).optional() }).parse(body);
+    const got = parse(z.object({ lines: z.array(z.object({ itemId: z.string(), qty: z.number().min(0), expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').optional() })).optional() }), body);
     const lines = await all<{ item_id: string; qty: number; unit_cost_paise: number }>(c.env.DB, 'SELECT item_id, qty, unit_cost_paise FROM po_lines WHERE po_id = ?', po.id);
     for (const l of lines) {
       const g = got.lines?.find((x) => x.itemId === l.item_id);
       const qty = g ? g.qty : l.qty;
-      if (qty > 0) stmts.push(c.env.DB.prepare("INSERT INTO stock_moves (id, org_id, item_id, type, qty, unit_cost_paise, expires_on, note, by_uid, created_at) VALUES (?, ?, ?, 'purchase', ?, ?, ?, ?, ?, ?)").bind(newId('mv'), c.get('orgId'), l.item_id, qty, l.unit_cost_paise, g?.expiresOn ?? null, `PO ${po.id}`, c.get('caller').uid, at));
-      stmts.push(c.env.DB.prepare('UPDATE items SET cost_paise = ? WHERE id = ? AND org_id = ?').bind(l.unit_cost_paise, l.item_id, c.get('orgId')));
+      if (qty > 0) stmts.push(c.env.DB.prepare(`INSERT INTO stock_moves (id, org_id, item_id, type, qty, unit_cost_paise, expires_on, note, by_uid, created_at) SELECT ?, ?, ?, 'purchase', ?, ?, ?, ?, ?, ? WHERE ${stillOpen}`).bind(newId('mv'), c.get('orgId'), l.item_id, qty, l.unit_cost_paise, g?.expiresOn ?? null, `PO ${po.id}`, c.get('caller').uid, at, po.id));
+      // A free sample or a blank price must not wipe the known cost.
+      if (qty > 0 && l.unit_cost_paise > 0) stmts.push(c.env.DB.prepare('UPDATE items SET cost_paise = ? WHERE id = ? AND org_id = ?').bind(l.unit_cost_paise, l.item_id, c.get('orgId')));
     }
   }
-  stmts.push(audit(c.env.DB, { orgId: c.get('orgId'), uid: c.get('caller').uid, action, entity: 'po', entityId: po.id }));
-  await c.env.DB.batch(stmts);
+  stmts.push(c.env.DB.prepare(`UPDATE purchase_orders SET status = ?, received_at = ? WHERE id = ? AND status IN ('draft', 'sent')`).bind(action, action === 'received' ? at : null, po.id));
+  const r = await c.env.DB.batch(stmts);
+  if (!r[r.length - 1]!.meta.changes) throw new ApiError(409, 'closed', 'Someone else just closed this order.');
+  await audit(c.env.DB, { orgId: c.get('orgId'), uid: c.get('caller').uid, action, entity: 'po', entityId: po.id, summary: `Purchase order from ${po.vendor}: ${action}` }).run();
   return c.json({ ok: true });
 });
