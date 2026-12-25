@@ -21,8 +21,10 @@ export const StaffInput = z.object({
 export const StaffUpdate = StaffInput.partial().extend({ active: z.boolean().optional() });
 export const ShiftInput = z.object({ staffId: id, date: isoDate, startTime: time, endTime: time, bookingId: id.optional(), roleNote: z.string().max(80).default('') });
 export const ATTENDANCE_STATUSES = ['present', 'half_day', 'leave', 'absent'] as const;
-export const MarkInput = z.object({ staffId: id, date: isoDate, status: z.enum(ATTENDANCE_STATUSES), note: z.string().max(200).default('') });
-export const CheckInInput = z.object({ code: z.string().regex(/^\d{6}$/, 'The code has 6 digits') });
+/** `inTime`/`outTime` (IST) correct a missed check-in or check-out. An out time earlier than the in time means the next morning. */
+export const MarkInput = z.object({ staffId: id, date: isoDate, status: z.enum(ATTENDANCE_STATUSES), note: z.string().max(200).default(''), inTime: time.optional(), outTime: time.optional() });
+/** `want` says what the person meant to do, so a second tap can never check them out by accident. */
+export const CheckInInput = z.object({ code: z.string().regex(/^\d{6}$/, 'The code has 6 digits'), want: z.enum(['in', 'out']).optional() });
 export const TaskInput = z.object({ title: z.string().trim().min(2).max(200), bookingId: id.optional(), staffId: id.optional(), dueDate: isoDate.optional() });
 
 // ── Cafe ──────────────────────────────────────────────────────────────────
@@ -38,7 +40,8 @@ export const MenuItemInput = z.object({
 });
 export const OpenOrderInput = z.object({ tableId: id.optional(), outletId: id.optional(), stayId: id.optional(), guestName: z.string().max(120).default(''), guestPhone: phone.optional().or(z.literal('')) });
 export const OrderLinesInput = z.object({ lines: z.array(z.object({ menuItemId: id, qty: z.number().int().min(1).max(100), note: z.string().max(120).default('') })).min(1).max(100) });
-export const PayOrderInput = z.object({ method: z.enum(['upi', 'cash', 'card']), discountPaise: paise.default(0), guestPhone: phone.optional().or(z.literal('')) });
+/** `expectedSubtotalPaise` is the subtotal the cashier was shown. */
+export const PayOrderInput = z.object({ expectedSubtotalPaise: z.number().int().optional(), method: z.enum(['upi', 'cash', 'card']), discountPaise: paise.default(0), guestPhone: phone.optional().or(z.literal('')) });
 
 // ── Hotel ─────────────────────────────────────────────────────────────────
 export const RoomInput = z.object({ number: z.string().trim().min(1).max(10), type: z.string().trim().max(30).default('standard'), ratePaise: paise, floor: z.string().max(10).default('') });
