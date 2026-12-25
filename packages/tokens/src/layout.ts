@@ -1,16 +1,18 @@
-/** 4-point spacing scale (dp). */
+/** Layout uses 8, 16 and 24 only (4 for the hairline gap between an icon and its word); bigger steps are icon and art sizes. */
 export const space = { 0: 0, 0.5: 2, 1: 4, 1.5: 6, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 10: 40, 12: 48, 14: 56, 16: 64, 20: 80 } as const;
 
-/** UX 1.1: card 20, tile 14, chip 999, button 16. */
-export const radius = { sm: 8, md: 12, tile: 14, button: 16, card: 20, xl: 24, chip: 999 } as const;
+/** Cards 20, tiles 16, chips and round buttons fully round. */
+export const radius = { sm: 8, md: 12, tile: 16, button: 16, card: 20, xl: 24, chip: 999 } as const;
 
-/** Minimum touch target. */
+/** The area that reacts to touch. */
 export const tapTarget = 56;
+/** What a button looks like: 48 tall, 8 between buttons. */
+export const buttonHeight = 48;
 
-/** Shadow `0 4 16 rgba(30,136,229,0.08)` (Android elevation 2). */
+/** Shadow `0 4 16 rgba(6,54,109,0.08)` (Android elevation 2). */
 export const elevation = {
-  card: { shadowColor: '#1E88E5', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
-  raised: { shadowColor: '#1E88E5', shadowOpacity: 0.16, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  card: { shadowColor: '#06366D', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 1 },
+  raised: { shadowColor: '#06366D', shadowOpacity: 0.16, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 4 },
 } as const;
 
 /** Springs, not fixed curves: every animation can be interrupted and settles naturally (Reanimated `withSpring`). */
@@ -28,6 +30,8 @@ export const feel = {
   toastMs: 3500,
   sheetDismiss: 0.3,
   flickVelocity: 900,
+  /** Pull to refresh: the finger moves all the way, the list only this much. */
+  pullRatio: 0.35,
 } as const;
 
 /** Fixed-duration motion (fades, success tick). */
