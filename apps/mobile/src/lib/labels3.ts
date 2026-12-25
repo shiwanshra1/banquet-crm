@@ -1,3 +1,4 @@
+import { color } from '@/theme';
 /** Plain words for Phase 3 codes. */
 export const CHANNEL_LABEL: Record<string, string> = { call_in: 'Call (in)', call_out: 'Call (out)', walk_in: 'Walk-in', whatsapp: 'WhatsApp', instagram: 'Instagram', website: 'Website', google: 'Google', justdial: 'Justdial', ota: 'OTA', email: 'Email', referral: 'Referral' };
 export const CHANNEL_ICON: Record<string, string> = { call_in: 'phone-incoming', call_out: 'phone-outgoing', walk_in: 'walk', whatsapp: 'whatsapp', instagram: 'instagram', website: 'web', google: 'google', justdial: 'magnify', ota: 'earth', email: 'email-outline', referral: 'account-multiple-outline' };
@@ -9,11 +10,14 @@ export const OUTLET_LABEL: Record<string, string> = { rooms: 'Rooms / front offi
 export const OUTLET_ICON: Record<string, string> = { rooms: 'bed-outline', restaurant: 'silverware-fork-knife', cafe: 'coffee-outline', banquet: 'party-popper', bar: 'glass-cocktail', room_service: 'room-service-outline', spa: 'spa-outline', laundry: 'washing-machine', housekeeping: 'broom', main: 'warehouse' };
 export const DEPT_LABEL: Record<string, string> = { front_desk: 'Front desk', housekeeping: 'Housekeeping', kitchen: 'Kitchen', service: 'Service', banquet: 'Banquet', maintenance: 'Maintenance', security: 'Security', store: 'Store', accounts: 'Accounts', management: 'Management', other: 'Other' };
 export const HK_LABEL: Record<string, string> = { clean: 'Clean', dirty: 'Dirty', cleaning: 'Cleaning', inspected: 'Inspected', out_of_order: 'Out of order' };
-export const HK_COLOR: Record<string, { bg: string; fg: string }> = {
-  clean: { bg: '#D5F0E0', fg: '#1A6B43' }, inspected: { bg: '#C6EBD6', fg: '#145A37' }, dirty: { bg: '#FFE4CC', fg: '#C2410C' },
-  cleaning: { bg: '#FFF3C4', fg: '#8A5A00' }, out_of_order: { bg: '#FDE2E2', fg: '#B42F2F' },
-};
-export const STATE_LABEL: Record<string, string> = { occupied: 'Occupied', arriving: 'Arriving', departing: 'Leaving today', vacant: 'Vacant' };
+/** Read inside a component, so light and dark both work. The word is always shown next to the colour. */
+export const hkColor = (s: string): { bg: string; fg: string } =>
+  s === 'dirty' ? { bg: color.warningSoft, fg: color.warning } : s === 'cleaning' ? { bg: color.primarySoft, fg: color.primary } : s === 'out_of_order' ? { bg: color.dangerSoft, fg: color.danger } : { bg: color.successSoft, fg: color.success };
+export const HK_ICON: Record<string, string> = { clean: 'check', inspected: 'check-all', dirty: 'broom', cleaning: 'spray-bottle', out_of_order: 'wrench-outline' };
+/** Who is in the room: a filled blue tile is a guest inside. */
+export const stayColor = (s: string): { bg: string; fg: string } =>
+  s === 'occupied' ? { bg: color.primaryFill, fg: color.onPrimary } : s === 'overdue' ? { bg: color.dangerFill, fg: color.onDanger } : s === 'departing' ? { bg: color.warningSoft, fg: color.warning } : s === 'arriving' ? { bg: color.primarySoft, fg: color.primary } : { bg: color.successSoft, fg: color.success };
+export const STATE_LABEL: Record<string, string> = { overdue: 'Past check-out', occupied: 'Occupied', arriving: 'Arriving', departing: 'Leaving today', vacant: 'Vacant' };
 export const APPROVAL_LABEL: Record<string, string> = { discount: 'Discount', petty_cash: 'Petty cash', leave: 'Leave', advance: 'Salary advance', purchase_order: 'Purchase order' };
 export const APPROVAL_ICON: Record<string, string> = { discount: 'sale', petty_cash: 'cash', leave: 'beach', advance: 'cash-fast', purchase_order: 'cart-outline' };
 export const MEAL_LABEL: Record<string, string> = { EP: 'Room only (EP)', CP: 'With breakfast (CP)', MAP: 'Breakfast + 1 meal (MAP)', AP: 'All meals (AP)' };
