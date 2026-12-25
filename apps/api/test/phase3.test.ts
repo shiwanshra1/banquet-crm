@@ -224,7 +224,9 @@ describe('hotel operations', () => {
     const f2 = await call(DESK, 'GET', `/v1/hotel/stays/${stayId}/folio`);
     expect(f2.json.totals.balancePaise).toBe(0);
     expect(f2.json.totals.taxes.map((t: { rate: number }) => t.rate).sort()).toEqual([18, 5]);
-    const out = await call(DESK, 'POST', `/v1/rooms/stays/${stayId}/out`);
+    // Leaving a night early after paying in full: the desk is reminded to give money back.
+    expect((await call(DESK, 'POST', `/v1/rooms/stays/${stayId}/out`)).json.error.code).toBe('refund_due');
+    const out = await call(DESK, 'POST', `/v1/rooms/stays/${stayId}/out`, { ok: ['refund_due'] });
     expect(out.json.stay.invoiceNo).toMatch(/^INV\/\d{4}-\d{2}\/0001$/);
     const hk = await call(DESK, 'GET', '/v1/hotel/housekeeping');
     expect(hk.json.rooms.find((r: { id: string }) => r.id === roomId).hkStatus).toBe('dirty');
