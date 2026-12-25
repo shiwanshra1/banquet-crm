@@ -2,18 +2,20 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { FOLIO_KINDS, ID_TYPES, MEAL_PLANS } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, Divider, Icon, KeyValue, ListRow, Pending, PressScale, Screen, Sheet, SlideToConfirm, SwitchRow, TextField } from '@/components';
+import { AppText, Badge, BigButton, Card, ChipPicker, Divider, Icon, KeyValue, ListRow, Pending, PressScale, Screen, Sheet, SlideToConfirm, SwitchRow, TextField, type IconName } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
 import { dateLabel, formatINR, rupeesToPaise } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
-import { MEAL_LABEL } from '@/lib/labels3';
+import { MEAL_LABEL, hhmm } from '@/lib/labels3';
+import { printBill } from '@/lib/print';
 import type { Folio } from '@/lib/types3';
 
 const KIND_LABEL: Record<string, string> = { room: 'Room', meals: 'Meals', restaurant: 'Restaurant', cafe: 'Cafe', room_service: 'Room service', laundry: 'Laundry', minibar: 'Minibar', extra_bed: 'Extra bed', other: 'Other', discount: 'Discount' };
 const ID_LABEL: Record<string, string> = { aadhaar: 'Aadhaar', passport: 'Passport', driving_licence: 'Driving licence', voter_id: 'Voter ID', pan: 'PAN', other: 'Other' };
+const STORY_ICON: Record<string, IconName> = { reserved: 'calendar-plus', stay_in: 'login-variant', stay_out: 'logout-variant', stay_change: 'swap-horizontal', charge: 'plus-circle-outline', payment: 'cash', to_room: 'silverware-fork-knife', void: 'close-circle-outline', stay_cancelled: 'close-circle-outline', no_show: 'account-off-outline' };
 const METHODS = [{ value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' }, { value: 'card', label: 'Card' }, { value: 'bank', label: 'Bank' }, { value: 'credit', label: 'Company credit' }] as const;
 
 /** One guest's bill: everything charged to the room, payments, GST split, guest ID for the register, check-out. */
@@ -22,6 +24,7 @@ export default function FolioScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { can } = useSession();
   const { data: f, error, refresh, refreshing } = useApi<Folio>(`/v1/hotel/stays/${id}/folio`);
+  const { data: story } = useApi<{ events: { at: string; action: string; summary: string; by?: string }[] }>(`/v1/hotel/stays/${id}/story`);
   const { run, busy, fields } = useSubmit();
   const [charge, setCharge] = useState<{ kind: string; description: string; amount: string; gst: string } | null>(null);
   const [pay, setPay] = useState<{ amount: string; method: string; reference: string; refund?: boolean } | null>(null);
@@ -76,6 +79,13 @@ export default function FolioScreen() {
     });
   };
 
+  const print = () => printBill({
+    property: f.property.legalName || f.property.name, lines: [f.property.address, f.property.gstin ? `GSTIN ${f.property.gstin}` : ''], title: s.invoiceNo ? `Tax invoice ${s.invoiceNo}` : 'Bill (not final)',
+    info: [['Guest', s.guestName], ['Room', s.roomNumber], ['Stay', `${dateLabel(s.checkIn, true)} to ${dateLabel(s.checkOut, true)}`]],
+    rows: f.lines.map((l) => [l.description, formatINR(l.amountPaise)]),
+    totals: [['Before tax', formatINR(f.totals.taxablePaise)], ...f.totals.taxes.flatMap((t): [string, string][] => [[`CGST ${t.rate / 2}%`, formatINR(t.cgst)], [`SGST ${t.rate / 2}%`, formatINR(t.sgst)]]), ['Total', formatINR(f.totals.totalPaise)], ['Paid', formatINR(f.totals.paidPaise)], ['Balance', formatINR(f.totals.balancePaise)]],
+  });
+
   return (
     <Screen title={`Room ${s.roomNumber} · ${s.guestName}`} subtitle={`${dateLabel(s.checkIn)} → ${dateLabel(s.checkOut)} · ${s.nights} night${s.nights > 1 ? 's' : ''}`} onRefresh={refresh} refreshing={refreshing}
       footer={s.status === 'in' && !done ? (
@@ -83,7 +93,12 @@ export default function FolioScreen() {
           {f.totals.balancePaise > 0 ? <BigButton icon="cash-plus" label={`Take payment ${formatINR(f.totals.balancePaise)}`} onPress={() => setPay({ amount: String(f.totals.balancePaise / 100), method: 'upi', reference: '' })} /> : null}
           <SlideToConfirm label="Slide to check out" onConfirm={checkOut} done={done} />
         </View>
-      ) : <BigButton variant="soft" icon="share-variant" label="Share bill" onPress={shareBill} />}
+      ) : (
+        <View className="flex-row gap-2">
+          <View className="flex-1"><BigButton icon="printer-outline" label="Print bill" onPress={() => void print()} /></View>
+          <View className="flex-1"><BigButton variant="secondary" icon="share-variant" label="Share bill" onPress={shareBill} /></View>
+        </View>
+      )}
     >
       <View className="flex-row flex-wrap gap-2">
         <Badge tone={s.status === 'in' ? 'green' : s.status === 'out' ? 'lavender' : 'blue'} label={s.status === 'in' ? 'In house' : s.status === 'out' ? 'Checked out' : s.status === 'cancelled' ? 'Cancelled' : 'Reserved'} />
@@ -136,6 +151,20 @@ export default function FolioScreen() {
         {s.guestPhone ? <KeyValue k="Mobile" v={s.guestPhone} /> : null}
         <AppText variant="tag" tone="subtle" className="mt-1">ID numbers are typed, never photographed. Only the last 4 digits show here.</AppText>
       </Card>
+
+      {story?.events.length ? (
+        <Card tag="What happened">
+          {story.events.map((e, i) => (
+            <View key={i} className="flex-row gap-2 py-2">
+              <Icon name={STORY_ICON[e.action] ?? 'circle-small'} size={22} color={color.primary} />
+              <View className="flex-1">
+                <AppText>{e.summary}</AppText>
+                <AppText variant="tag" tone="muted">{`${dateLabel(new Date(Date.parse(e.at) + 330 * 60_000).toISOString().slice(0, 10) as never)}, ${hhmm(e.at)}${e.by ? ` · ${e.by}` : ''}`}</AppText>
+              </View>
+            </View>
+          ))}
+        </Card>
+      ) : null}
 
       <Sheet visible={!!charge} onClose={() => setCharge(null)} title="Add to the bill">
         {charge ? (
