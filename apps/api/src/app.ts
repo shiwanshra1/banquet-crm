@@ -17,6 +17,7 @@ import { team } from './routes/team';
 import { enquiries } from './routes/enquiries';
 import { stock } from './routes/stock';
 import { hotel } from './routes/hotel';
+import { inbox, search } from './routes/search';
 import { command, group, pub } from './routes/command';
 import { download, io } from './routes/io';
 import { ai, mcp, setInternalApp } from './routes/ai';
@@ -56,6 +57,8 @@ export function createApp() {
   app.route('/v1/hotel', hotel);
   app.route('/v1/command', command);
   app.route('/v1/group', group);
+  app.route('/v1/search', search);
+  app.route('/v1/inbox', inbox);
   app.route('/v1/io', io);
   app.route('/v1/ai', ai);
 
