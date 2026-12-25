@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
-import { RoomInput, StayExtra, StayInput, addDays, daysBetween, gstBreakup, invoiceNumber, quoteStay, roomGstPercent, todayIST, type Season } from '@atithi/shared';
+import { RoomInput, StayChangeInput, StayExtra, StayInput, addDays, daysBetween, invoiceNumber, quoteStay, roomGstPercent, todayIST, type Season } from '@atithi/shared';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { all, audit, first, newId, nowIso, setClause } from '../lib/db';
-import { ApiError, notFound, parse } from '../lib/errors';
+import { ApiError, notFound, parse, warnUnless } from '../lib/errors';
 import { requireOrg, requirePerm, has } from '../middleware/auth';
+import { STAY_SELECT, folio, stayOut } from '../lib/folio';
 
 export const rooms = new Hono<AppEnv>();
 rooms.use('*', requireOrg);
@@ -15,23 +16,6 @@ rooms.use('/grid', requirePerm('rooms.manage'));
 
 const nights = (checkIn: string, checkOut: string) => Array.from({ length: daysBetween(checkIn, checkOut) }, (_, i) => addDays(checkIn, i));
 
-function stayOut(s: Record<string, unknown>) {
-  const n = daysBetween(String(s.check_in), String(s.check_out));
-  const taxable = n * Number(s.rate_paise);
-  const gst = gstBreakup(taxable, Number(s.gst_percent));
-  return {
-    id: s.id, roomId: s.room_id, roomNumber: s.room_number, bookingId: s.booking_id ?? undefined, bookingTitle: s.booking_title ?? undefined,
-    guestName: s.guest_name, guestPhone: s.guest_phone ?? '', checkIn: s.check_in, checkOut: s.check_out, nights: n,
-    ratePaise: s.rate_paise, gstPercent: s.gst_percent, status: s.status, totalPaise: taxable + gst.total, gst,
-    mealPlan: s.meal_plan ?? 'EP', adults: s.adults ?? 1, children: s.children ?? 0, extraBeds: s.extra_beds ?? 0, source: s.source ?? 'walk_in',
-    nationality: s.nationality ?? 'Indian', idType: s.id_type ?? undefined, idNumber: s.id_number ?? undefined, address: s.address ?? undefined,
-    formCDone: s.form_c_done === 1, accountId: s.account_id ?? undefined, accountName: s.account_name ?? undefined, roomType: s.room_type_name ?? s.room_type ?? undefined,
-    cancelReason: s.cancel_reason ?? undefined, invoiceNo: s.invoice_no ?? undefined, checkedInAt: s.checked_in_at ?? undefined, checkedOutAt: s.checked_out_at ?? undefined,
-  };
-}
-
-export const STAY_SELECT = `SELECT s.*, r.number AS room_number, r.type AS room_type, t.name AS room_type_name, a.name AS account_name, b.title AS booking_title FROM stays s JOIN rooms r ON r.id = s.room_id LEFT JOIN room_types t ON t.id = r.room_type_id LEFT JOIN accounts a ON a.id = s.account_id LEFT JOIN bookings b ON b.id = s.booking_id`;
-export { stayOut };
 
 // ── Rooms ─────────────────────────────────────────────────────────────────
 rooms.get('/', async (c) => {
@@ -55,7 +39,8 @@ rooms.post('/', requirePerm('org.manage'), async (c) => {
 /** Availability grid: for each room, which nights in [from, to) are taken and by whom. */
 rooms.get('/grid', async (c) => {
   const from = c.req.query('from') ?? todayIST();
-  const days = Math.min(31, Math.max(1, Number(c.req.query('days') ?? 14)));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || Number.isNaN(Date.parse(from))) throw new ApiError(400, 'invalid', 'Dates must be YYYY-MM-DD.');
+  const days = Math.min(31, Math.max(1, Number(c.req.query('days') ?? 14) || 14));
   const to = addDays(from, days);
   const taken = await all<{ room_id: string; night: string; stay_id: string; guest_name: string; status: string }>(
     c.env.DB,
@@ -75,10 +60,10 @@ rooms.get('/grid', async (c) => {
 rooms.get('/stays', async (c) => {
   const status = c.req.query('status');
   const today = todayIST();
-  // Default: everything current or upcoming (arrivals, in-house).
+  // Default: everything current or upcoming (arrivals, in-house). Guests past their check-out date stay on the list.
   const rows = status
     ? await all<Record<string, unknown>>(c.env.DB, `${STAY_SELECT} WHERE s.org_id = ? AND s.status = ? ORDER BY s.check_in DESC LIMIT 200`, c.get('orgId'), status)
-    : await all<Record<string, unknown>>(c.env.DB, `${STAY_SELECT} WHERE s.org_id = ? AND s.status IN ('reserved', 'in') AND s.check_out >= ? ORDER BY s.check_in, r.number`, c.get('orgId'), today);
+    : await all<Record<string, unknown>>(c.env.DB, `${STAY_SELECT} WHERE s.org_id = ? AND s.status IN ('reserved', 'in') AND (s.status = 'in' OR s.check_out >= ?) ORDER BY s.check_in, r.number`, c.get('orgId'), today);
   return c.json({ stays: rows.map(stayOut) });
 });
 
@@ -90,9 +75,11 @@ rooms.post('/stays', async (c) => {
   const enquiryId = typeof (raw as { enquiryId?: unknown }).enquiryId === 'string' ? (raw as { enquiryId: string }).enquiryId : undefined;
   const db = c.env.DB;
   const orgId = c.get('orgId');
-  const room = await first<{ rate_paise: number; room_type_id: string | null; hk_status: string }>(db, 'SELECT rate_paise, room_type_id, hk_status FROM rooms WHERE id = ? AND org_id = ? AND active = 1', s.roomId, orgId);
+  const room = await first<{ rate_paise: number; room_type_id: string | null; hk_status: string; max_adults: number | null }>(db, 'SELECT rate_paise, room_type_id, hk_status, (SELECT max_adults FROM room_types t WHERE t.id = rooms.room_type_id) AS max_adults FROM rooms WHERE id = ? AND org_id = ? AND active = 1', s.roomId, orgId);
   if (!room) throw notFound('Room');
   if (daysBetween(s.checkIn, s.checkOut) > 60) throw new ApiError(400, 'invalid', 'A stay can be at most 60 nights.', { fields: { checkOut: 'At most 60 nights' } });
+  // A guest who walks in after midnight may still be put on last night.
+  if (s.checkIn < addDays(todayIST(), -1)) throw new ApiError(400, 'invalid', 'That date has already passed.', { fields: { checkIn: 'In the past' } });
   if (s.bookingId && !(await first(db, 'SELECT 1 AS x FROM bookings WHERE id = ? AND org_id = ?', s.bookingId, orgId))) throw notFound('Booking');
   if (room.hk_status === 'out_of_order' && s.checkIn <= todayIST()) throw new ApiError(409, 'out_of_order', 'This room is out of order. Pick another room or close the maintenance ticket first.');
   const org = await first<{ room_gst_low_pct: number; room_gst_high_pct: number; room_gst_threshold_paise: number; meal_cp_paise: number; meal_map_paise: number; meal_ap_paise: number }>(db, 'SELECT room_gst_low_pct, room_gst_high_pct, room_gst_threshold_paise, meal_cp_paise, meal_map_paise, meal_ap_paise FROM orgs WHERE id = ?', orgId);
@@ -132,7 +119,8 @@ rooms.post('/stays', async (c) => {
     }
     throw e;
   }
-  return c.json({ id, ratePaise: rate, gstPercent }, 201);
+  const warnings = room.max_adults && x.adults > room.max_adults + x.extraBeds ? [`This room is meant for ${room.max_adults} adults. Add an extra bed?`] : [];
+  return c.json({ id, ratePaise: rate, gstPercent, warnings }, 201);
 });
 
 /** Guest registration details (ID typed in, no photos), meal plan and Form C for foreign guests. */
@@ -146,6 +134,12 @@ rooms.patch('/stays/:id/guest', async (c) => {
     form_c_done: u.formCDone === undefined ? undefined : u.formCDone ? 1 : 0,
   });
   if (!sc) return c.json({ ok: true });
+  if (u.accountId && !(await first(c.env.DB, 'SELECT 1 AS x FROM accounts WHERE id = ? AND org_id = ?', u.accountId, c.get('orgId')))) throw notFound('Company / agent');
+  // An issued invoice cannot change; only the police register details can still be completed.
+  if (['mealPlan', 'adults', 'extraBeds'].some((k) => k in raw)) {
+    const st = await first<{ status: string }>(c.env.DB, 'SELECT status FROM stays WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
+    if (st?.status === 'out') throw new ApiError(409, 'closed', 'The bill is closed. The meal plan and beds cannot change now.');
+  }
   const r = await c.env.DB.prepare(`UPDATE stays SET ${sc.sql} WHERE id = ? AND org_id = ?`).bind(...sc.args, c.req.param('id'), c.get('orgId')).run();
   if (!r.meta.changes) throw notFound('Stay');
   return c.json({ ok: true });
@@ -165,31 +159,112 @@ rooms.post('/stays/:id/no-show', async (c) => {
   return c.json({ ok: true });
 });
 
+/**
+ * Extend, shorten, or move a stay to another room. Nights already slept stay on the old room; only the nights
+ * from today on move. The agreed rate stays unless a new one is given.
+ */
+rooms.post('/stays/:id/change', async (c) => {
+  const b = parse(StayChangeInput, await c.req.json());
+  const db = c.env.DB;
+  const orgId = c.get('orgId');
+  const s = await first<{ id: string; room_id: string; status: string; check_in: string; check_out: string; rate_paise: number; guest_name: string; number: string }>(db, 'SELECT s.id, s.room_id, s.status, s.check_in, s.check_out, s.rate_paise, s.guest_name, r.number FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.org_id = ?', c.req.param('id'), orgId);
+  if (!s) throw notFound('Stay');
+  if (s.status !== 'reserved' && s.status !== 'in') throw new ApiError(409, 'closed', 'This stay is over. It cannot be changed.');
+  const today = todayIST();
+  const inHouse = s.status === 'in';
+  const checkIn = b.checkIn ?? s.check_in;
+  const checkOut = b.checkOut ?? s.check_out;
+  if (inHouse && checkIn !== s.check_in) throw new ApiError(400, 'invalid', 'The guest has already checked in, so the arrival date cannot change.', { fields: { checkIn: 'Already checked in' } });
+  if (daysBetween(checkIn, checkOut) < 1) throw new ApiError(400, 'invalid', 'Check-out must be after check-in.', { fields: { checkOut: 'Must be after check-in' } });
+  if (daysBetween(checkIn, checkOut) > 60) throw new ApiError(400, 'invalid', 'A stay can be at most 60 nights.', { fields: { checkOut: 'At most 60 nights' } });
+  if (checkOut < today) throw new ApiError(400, 'invalid', 'That date has already passed.', { fields: { checkOut: 'In the past' } });
+  if (b.checkIn && b.checkIn < today && b.checkIn !== s.check_in) throw new ApiError(400, 'invalid', 'That date has already passed.', { fields: { checkIn: 'In the past' } });
+  const roomId = b.roomId ?? s.room_id;
+  const moving = roomId !== s.room_id;
+  const room = await first<{ number: string; hk_status: string }>(db, 'SELECT number, hk_status FROM rooms WHERE id = ? AND org_id = ? AND active = 1', roomId, orgId);
+  if (!room) throw notFound('Room');
+  if (moving && room.hk_status === 'out_of_order' && (inHouse || checkIn <= today)) throw new ApiError(409, 'out_of_order', `Room ${room.number} is out of order. Pick another room.`);
+  if (moving && inHouse) await mustBeEmpty(db, roomId, room.number);
+  const from = inHouse ? (today > checkIn ? today : checkIn) : checkIn;
+  const org = b.ratePaise === undefined ? null : await first<{ room_gst_low_pct: number; room_gst_high_pct: number; room_gst_threshold_paise: number }>(db, 'SELECT room_gst_low_pct, room_gst_high_pct, room_gst_threshold_paise FROM orgs WHERE id = ?', orgId);
+  const gst = org ? roomGstPercent(b.ratePaise!, { lowPct: org.room_gst_low_pct, highPct: org.room_gst_high_pct, thresholdPaise: org.room_gst_threshold_paise }) : undefined;
+  const sc = setClause({ room_id: roomId, check_in: checkIn, check_out: checkOut, rate_paise: b.ratePaise, gst_percent: gst })!;
+  const did = [moving ? `moved from room ${s.number} to ${room.number}` : '', checkIn !== s.check_in ? `arrival ${checkIn}` : '', checkOut !== s.check_out ? `check-out ${checkOut}` : '', b.ratePaise !== undefined && b.ratePaise !== s.rate_paise ? `rate ₹${b.ratePaise / 100}` : ''].filter(Boolean).join(', ');
+  try {
+    await db.batch([
+      db.prepare(inHouse ? 'DELETE FROM room_nights WHERE stay_id = ? AND night >= ?' : 'DELETE FROM room_nights WHERE stay_id = ? AND ? IS NOT NULL').bind(s.id, from),
+      // An overstay's missed nights are filled in on the room the guest was in.
+      ...(inHouse ? nights(s.check_in, from).map((n) => db.prepare('INSERT OR IGNORE INTO room_nights (room_id, night, org_id, stay_id) VALUES (?, ?, ?, ?)').bind(s.room_id, n, orgId, s.id)) : []),
+      ...nights(from, checkOut).map((n) => db.prepare('INSERT INTO room_nights (room_id, night, org_id, stay_id) VALUES (?, ?, ?, ?)').bind(roomId, n, orgId, s.id)),
+      db.prepare(`UPDATE stays SET ${sc.sql} WHERE id = ?`).bind(...sc.args, s.id),
+      ...(moving && inHouse ? [db.prepare("UPDATE rooms SET hk_status = 'dirty', hk_updated_at = ? WHERE id = ? AND hk_status != 'out_of_order'").bind(nowIso(), s.room_id)] : []),
+      audit(db, { orgId, uid: c.get('caller').uid, action: 'stay_change', entity: 'stay', entityId: s.id, summary: `${s.guest_name}: ${did || 'no change'}` }),
+    ]);
+  } catch (e) {
+    if (!/UNIQUE|PRIMARY KEY|constraint/i.test(String(e))) throw e;
+    const clash = await first<{ guest_name: string; check_in: string; check_out: string }>(db, 'SELECT s.guest_name, s.check_in, s.check_out FROM room_nights n JOIN stays s ON s.id = n.stay_id WHERE n.room_id = ? AND n.night >= ? AND n.night < ? AND n.stay_id != ? LIMIT 1', roomId, from, checkOut, s.id);
+    throw new ApiError(409, 'room_taken', `Room ${room.number} is booked for ${clash?.guest_name ?? 'another guest'} from ${clash?.check_in ?? 'one of these nights'}. Pick another room or date.`, { conflict: clash });
+  }
+  const row = await first<Record<string, unknown>>(db, `${STAY_SELECT} WHERE s.id = ?`, s.id);
+  return c.json({ stay: stayOut(row!) });
+});
+
+/** Nobody can be given a room while another guest is still inside it. */
+async function mustBeEmpty(db: D1Database, roomId: string, number: string) {
+  const here = await first<{ guest_name: string }>(db, "SELECT guest_name FROM stays WHERE room_id = ? AND status = 'in' LIMIT 1", roomId);
+  if (here) throw new ApiError(409, 'room_occupied', `${here.guest_name} is still in room ${number}. Check them out or move them first.`);
+}
+
 /** Check in, check out (frees future nights when leaving early) or cancel (frees all nights). */
 rooms.post('/stays/:id/:action{in|out|cancelled}', async (c) => {
   const db = c.env.DB;
+  const orgId = c.get('orgId');
   const action = c.req.param('action') as 'in' | 'out' | 'cancelled';
-  const s = await first<{ id: string; status: string; check_in: string; check_out: string }>(db, 'SELECT id, status, check_in, check_out FROM stays WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
+  const body: unknown = await c.req.json().catch(() => ({}));
+  const s = await first<{ id: string; status: string; check_in: string; check_out: string; room_id: string; guest_name: string; number: string; hk_status: string }>(db, 'SELECT s.id, s.status, s.check_in, s.check_out, s.room_id, s.guest_name, r.number, r.hk_status FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.org_id = ?', c.req.param('id'), orgId);
   if (!s) throw notFound('Stay');
   const allowed: Record<string, string[]> = { in: ['reserved'], out: ['in'], cancelled: ['reserved'] };
-  if (!allowed[action]!.includes(s.status)) throw new ApiError(409, 'bad_state', `Cannot ${action === 'cancelled' ? 'cancel' : `check ${action}`} a stay that is ${s.status}.`);
+  if (!allowed[action]!.includes(s.status)) throw new ApiError(409, 'bad_state', `Cannot ${action === 'cancelled' ? 'cancel' : `check ${action}`} a stay that is ${s.status === 'in' ? 'checked in' : s.status === 'out' ? 'checked out' : s.status}.`);
   const today = todayIST();
   const at = nowIso();
-  const stmts = [db.prepare('UPDATE stays SET status = ? WHERE id = ?').bind(action, s.id)];
-  if (action === 'in') stmts.push(db.prepare('UPDATE stays SET checked_in_at = ? WHERE id = ?').bind(at, s.id));
-  if (action === 'out') {
-    // One GST invoice number per stay, in sequence for the financial year.
-    const seq = await first<{ invoice_seq: number }>(db, 'UPDATE orgs SET invoice_seq = invoice_seq + 1 WHERE id = ? RETURNING invoice_seq', c.get('orgId'));
-    stmts.push(db.prepare('UPDATE stays SET checked_out_at = ?, invoice_no = COALESCE(invoice_no, ?) WHERE id = ?').bind(at, invoiceNumber(seq?.invoice_seq ?? 1, today), s.id));
-    stmts.push(db.prepare("UPDATE rooms SET hk_status = 'dirty', hk_updated_at = ? WHERE id = (SELECT room_id FROM stays WHERE id = ?) AND hk_status != 'out_of_order'").bind(at, s.id));
+  const uid = c.get('caller').uid;
+  const stop = (code: string, message: string, more?: object) => warnUnless(body, code, message, more);
+  const paid = (await first<{ v: number }>(db, 'SELECT COALESCE(SUM(amount_paise), 0) AS v FROM folio_payments WHERE stay_id = ?', s.id))?.v ?? 0;
+
+  if (action === 'in') {
+    if (today < s.check_in) throw new ApiError(409, 'early', `This booking starts on ${s.check_in}. Change the arrival date to today first.`);
+    if (today >= s.check_out) throw new ApiError(409, 'dates_passed', `This booking ended on ${s.check_out}. Change its dates first.`);
+    if (s.hk_status === 'out_of_order') throw new ApiError(409, 'out_of_order', `Room ${s.number} is out of order. Move the guest to another room.`);
+    await mustBeEmpty(db, s.room_id, s.number);
+    if (s.hk_status === 'dirty' || s.hk_status === 'cleaning') stop('room_dirty', `Room ${s.number} is ${s.hk_status === 'dirty' ? 'not cleaned yet' : 'being cleaned'}.`);
+    const r = await db.prepare("UPDATE stays SET status = 'in', checked_in_at = ? WHERE id = ? AND status = 'reserved'").bind(at, s.id).run();
+    if (!r.meta.changes) throw new ApiError(409, 'bad_state', 'This guest was just checked in.');
+  } else if (action === 'cancelled') {
+    if (paid > 0) stop('has_advance', `₹${paid / 100} was taken in advance. Give it back on the bill first, or keep it and cancel.`, { paidPaise: paid });
+    await db.batch([
+      db.prepare("UPDATE stays SET status = 'cancelled' WHERE id = ? AND status = 'reserved'").bind(s.id),
+      db.prepare('DELETE FROM room_nights WHERE stay_id = ?').bind(s.id),
+    ]);
+  } else {
+    if (today > s.check_out) stop('overstay', `${s.guest_name} was due out on ${s.check_out}. Extend the stay to today to charge the extra nights, or check out without them.`, { nights: daysBetween(s.check_out, today) });
+    // At least one night is always billed, and that night stays taken.
+    const until = today < s.check_out ? (today > s.check_in ? today : addDays(s.check_in, 1)) : s.check_out;
+    const bill = await folio(db, orgId, s.id, until);
+    const due = bill.totals.balancePaise;
+    if (due > 0) stop('balance_due', `₹${due / 100} is still to be paid.`, { balancePaise: due });
+    if (due < 0) stop('refund_due', `The guest paid ₹${-due / 100} too much. Give it back first.`, { balancePaise: due });
+    // One GST invoice number per stay, in sequence. Both steps check the guest is still in, so two taps use one number.
+    const prefix = invoiceNumber(0, today).slice(0, -4);
+    const r = await db.batch([
+      db.prepare("UPDATE orgs SET invoice_seq = invoice_seq + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM stays WHERE id = ? AND status = 'in' AND invoice_no IS NULL)").bind(orgId, s.id),
+      db.prepare("UPDATE stays SET status = 'out', checked_out_at = ?, check_out = ?, left_owing_paise = ?, bill_json = ?, invoice_no = COALESCE(invoice_no, ? || (SELECT printf('%04d', invoice_seq) FROM orgs WHERE id = ?)) WHERE id = ? AND status = 'in'").bind(at, until, Math.max(0, due), JSON.stringify(bill.lines), prefix, orgId, s.id),
+      db.prepare('DELETE FROM room_nights WHERE stay_id = ? AND night >= ?').bind(s.id, until),
+      db.prepare("UPDATE rooms SET hk_status = 'dirty', hk_updated_at = ? WHERE id = ? AND hk_status != 'out_of_order'").bind(at, s.room_id),
+    ]);
+    if (!r[1]!.meta.changes) throw new ApiError(409, 'bad_state', 'This guest was just checked out.');
+    await audit(db, { orgId, uid, action: 'stay_out', entity: 'stay', entityId: s.id, summary: `${s.guest_name} checked out of room ${s.number}${due > 0 ? ` with ₹${due / 100} unpaid` : ''}` }).run();
   }
-  if (action === 'cancelled') stmts.push(db.prepare('DELETE FROM room_nights WHERE stay_id = ?').bind(s.id));
-  if (action === 'out' && today < s.check_out) {
-    stmts.push(db.prepare('DELETE FROM room_nights WHERE stay_id = ? AND night >= ?').bind(s.id, today));
-    stmts.push(db.prepare('UPDATE stays SET check_out = ? WHERE id = ?').bind(today > s.check_in ? today : addDays(s.check_in, 1), s.id));
-  }
-  stmts.push(audit(db, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: `stay_${action}`, entity: 'stay', entityId: s.id, summary: action === 'in' ? 'Guest checked in' : action === 'out' ? 'Guest checked out' : 'Reservation cancelled' }));
-  await db.batch(stmts);
+  if (action !== 'out') await audit(db, { orgId, uid, action: `stay_${action}`, entity: 'stay', entityId: s.id, summary: action === 'in' ? `${s.guest_name} checked in to room ${s.number}` : `Cancelled the room for ${s.guest_name} (${s.check_in})` }).run();
   const row = await first<Record<string, unknown>>(db, `${STAY_SELECT} WHERE s.id = ?`, s.id);
   return c.json({ stay: stayOut(row!) });
 });
