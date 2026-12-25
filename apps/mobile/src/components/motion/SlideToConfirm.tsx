@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { color, springs, tapTarget } from '@/theme';
+import { color, springs, tapTarget, useTheme } from '@/theme';
 import { haptic } from '@/lib/haptics';
 import { AppText } from '../AppText';
 import { Icon } from '../Icon';
@@ -17,6 +17,7 @@ const THUMB = tapTarget - PAD * 2;
  * it back. Screen readers get a plain button.
  */
 export function SlideToConfirm({ label, onConfirm, done, testID }: { label: string; onConfirm: () => unknown; done?: boolean; testID?: string }) {
+  useTheme();
   const [width, setWidth] = useState(0);
   const x = useSharedValue(0);
   const max = Math.max(0, width - THUMB - PAD * 2);
@@ -62,7 +63,7 @@ export function SlideToConfirm({ label, onConfirm, done, testID }: { label: stri
         </AppText>
       </Animated.View>
       <GestureDetector gesture={pan}>
-        <Animated.View style={[{ width: THUMB, height: THUMB }, thumb]} className="items-center justify-center rounded-chip bg-primary">
+        <Animated.View style={[{ width: THUMB, height: THUMB }, thumb]} className="items-center justify-center rounded-chip bg-primary-fill">
           {done ? <SuccessCheck size={28} /> : <Icon name="chevron-double-right" size={28} color={color.onPrimary} />}
         </Animated.View>
       </GestureDetector>
