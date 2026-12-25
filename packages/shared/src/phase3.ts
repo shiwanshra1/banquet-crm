@@ -135,7 +135,9 @@ export const FolioChargeInput = z.object({
   amountPaise: z.number().int().min(-1e10).max(1e10).refine((n) => n !== 0, 'Amount cannot be 0'),
   gstPercent: z.number().min(0).max(28).default(5),
 });
-export const FolioPaymentInput = z.object({ amountPaise: z.number().int().min(1).max(1e11), method: z.enum(['cash', 'upi', 'card', 'bank', 'credit']), reference: z.string().max(80).default('') });
+export const FolioPaymentInput = z.object({ amountPaise: z.number().int().min(1).max(1e11), method: z.enum(['cash', 'upi', 'card', 'bank', 'credit']), reference: z.string().max(80).default(''), /** Money given back to the guest. Needs a manager. */ refund: z.boolean().default(false) });
+/** Extend, shorten or move a stay. Leave out what does not change. */
+export const StayChangeInput = z.object({ roomId: id.optional(), checkIn: isoDate.optional(), checkOut: isoDate.optional(), ratePaise: paise.optional() });
 
 // ── Team & joining ────────────────────────────────────────────────────────
 export const JOINABLE_ROLES = ROLES.filter((r) => r !== 'owner');
