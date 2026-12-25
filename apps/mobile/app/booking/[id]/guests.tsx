@@ -3,7 +3,7 @@ import { FlatList, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { DIETS } from '@atithi/shared';
 import { AppText, Badge, BigButton, ChipPicker, EmptyState, ErrorBanner, Icon, PressScale, Screen, Segmented, Sheet, SwitchRow, TextField, useToast } from '@/components';
-import { color, pastel } from '@/theme';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
 import { invalidate, useApi } from '@/lib/store';
@@ -11,13 +11,14 @@ import { useSubmit } from '@/lib/useSubmit';
 import type { Guest } from '@/lib/types';
 
 const DIET_LABEL: Record<string, string> = { veg: 'Veg', non_veg: 'Non-veg', jain: 'Jain', vegan: 'Vegan' };
-const DIET_COLOR: Record<string, string> = { veg: pastel.leafText, non_veg: pastel.danger, jain: pastel.amber, vegan: pastel.leaf };
+const dietColor = (d: string) => ({ veg: color.success, non_veg: color.danger, jain: color.warning, vegan: color.successFill } as Record<string, string>)[d] ?? color.inkSubtle;
 
 /**
  * Guest list + door check-in. Bulk add: paste one guest per line ("Name, 3, jain") — phones from WhatsApp groups work too.
  * At the door, one tap checks a party in (tap again to undo).
  */
 export default function Guests() {
+  useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const path = `/v1/bookings/${id}/guests`;
   const { data, error, refresh, refreshing } = useApi<{ guests: Guest[] }>(path);
@@ -75,7 +76,7 @@ export default function Guests() {
         refreshing={refreshing}
         contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}
         ListHeaderComponent={
-          <View className="gap-3 pb-1">
+          <View className="gap-2 pb-1">
             <ErrorBanner error={error} onRetry={refresh} />
             <Segmented options={[{ value: 'list', label: 'List', icon: 'format-list-bulleted' }, { value: 'door', label: 'Door check-in', icon: 'door-open' }]} value={mode} onChange={setMode} />
             <TextField label="Find a guest" icon="magnify" value={q} onChangeText={setQ} />
@@ -88,10 +89,10 @@ export default function Guests() {
             disabled={mode !== 'door'}
             accessibilityRole={mode === 'door' ? 'checkbox' : undefined}
             accessibilityState={{ checked: !!g.checkedInAt }}
-            className={`flex-row items-center gap-3 rounded-card border px-4 py-3 ${g.checkedInAt ? 'border-border-green bg-success-soft' : 'border-border bg-surface'}`}
+            className={`flex-row items-center gap-2 rounded-card border px-4 py-2 ${g.checkedInAt ? 'border-border bg-success-soft' : 'border-border bg-surface'}`}
             style={{ minHeight: 64 }}
           >
-            <View className="h-3 w-3 rounded-chip" style={{ backgroundColor: DIET_COLOR[g.diet] }} />
+            <View className="h-3 w-3 rounded-chip" style={{ backgroundColor: dietColor(g.diet) }} />
             <View className="flex-1">
               <AppText weight="bold">{g.name}</AppText>
               <AppText variant="caption" tone="muted">
