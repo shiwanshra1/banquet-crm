@@ -187,6 +187,19 @@ hotel.get('/quote', desk, async (c) => {
 // ── Guest bill (folio) ────────────────────────────────────────────────────
 hotel.get('/stays/:id/folio', desk, async (c) => c.json(await folio(c.env.DB, c.get('orgId'), c.req.param('id'))));
 
+/** The guest's story: everything that happened to this stay, oldest first, and who did it. */
+hotel.get('/stays/:id/story', desk, async (c) => {
+  const id = c.req.param('id');
+  const orgId = c.get('orgId');
+  const s = await first<{ booking_id: string | null }>(c.env.DB, 'SELECT booking_id FROM stays WHERE id = ? AND org_id = ?', id, orgId);
+  if (!s) throw notFound('Stay');
+  const rows = await all(c.env.DB, `SELECT a.at, a.action, a.summary, u.name AS by FROM audit_log a LEFT JOIN users u ON u.uid = a.uid
+    WHERE a.org_id = ? AND a.summary IS NOT NULL AND ((a.entity = 'stay' AND a.entity_id = ?)
+      OR (a.entity = 'order' AND a.entity_id IN (SELECT id FROM orders WHERE stay_id = ?))
+      OR (a.entity = 'folio_charge' AND a.entity_id IN (SELECT id FROM folio_charges WHERE stay_id = ?))) ORDER BY a.at LIMIT 200`, orgId, id, id, id);
+  return c.json({ events: rows });
+});
+
 hotel.post('/stays/:id/charges', desk, async (c) => {
   const b = parse(FolioChargeInput, await c.req.json());
   const db = c.env.DB;
@@ -313,7 +326,7 @@ hotel.get('/feedback', requireAny('reports.view', 'approvals.manage'), async (c)
 // ── Night audit / day close ───────────────────────────────────────────────
 export async function daySummary(db: D1Database, orgId: string, date: string) {
   const { start, end } = istDayRange(date);
-  const [roomCount, sold, stayRev, arrivalsLeft, departuresLeft, outlets, orders, folioPay, bookingPay, expenses, cashOut, cashFolio, cashBooking] = await Promise.all([
+  const [roomCount, sold, stayRev, arrivalsLeft, departuresLeft, outlets, orders, folioPay, bookingPay, expenses, cashOut, cashFolio, cashBooking, cashPo] = await Promise.all([
     first<{ n: number }>(db, "SELECT COUNT(*) AS n FROM rooms WHERE org_id = ? AND active = 1 AND hk_status != 'out_of_order'", orgId),
     first<{ n: number }>(db, "SELECT COUNT(*) AS n FROM room_nights n JOIN stays s ON s.id = n.stay_id WHERE n.org_id = ? AND n.night = ? AND s.status IN ('in', 'out')", orgId, date),
     first<{ v: number }>(db, "SELECT COALESCE(SUM(s.rate_paise), 0) AS v FROM room_nights n JOIN stays s ON s.id = n.stay_id WHERE n.org_id = ? AND n.night = ? AND s.status IN ('in', 'out')", orgId, date),
@@ -328,6 +341,8 @@ export async function daySummary(db: D1Database, orgId: string, date: string) {
     first<{ v: number }>(db, "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM expenses WHERE org_id = ? AND spent_on = ? AND status = 'approved' AND method = 'cash'", orgId, date),
     first<{ v: number }>(db, "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM folio_payments WHERE org_id = ? AND method = 'cash' AND created_at >= ? AND created_at < ?", orgId, start, end),
     first<{ v: number }>(db, "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM payments WHERE org_id = ? AND method = 'cash' AND paid_on = ?", orgId, date),
+    // Suppliers paid from the drawer.
+    first<{ v: number }>(db, "SELECT COALESCE(SUM(paid_paise), 0) AS v FROM purchase_orders WHERE org_id = ? AND paid_method = 'cash' AND paid_at >= ? AND paid_at < ?", orgId, start, end),
   ]);
   const rooms = roomCount?.n ?? 0;
   const roomsSold = sold?.n ?? 0;
@@ -343,7 +358,7 @@ export async function daySummary(db: D1Database, orgId: string, date: string) {
     collected: { roomBillsPaise: folioPay?.v ?? 0, banquetPaise: bookingPay?.v ?? 0, // What guests paid at the table, GST included. Bills put on a room are collected with the room bill.
       fnbPaise: orders.filter((o) => o.method !== 'room').reduce((s, o) => s + o.totalPaise, 0) },
     pettyCashPaise: pettyCash,
-    cashExpectedPaise: orders.filter((o) => o.method === 'cash').reduce((s, o) => s + o.totalPaise, 0) + (cashFolio?.v ?? 0) + (cashBooking?.v ?? 0) - (cashOut?.v ?? 0),
+    cashExpectedPaise: orders.reduce((s, o) => s + o.cashPaise, 0) + (cashFolio?.v ?? 0) + (cashBooking?.v ?? 0) - (cashOut?.v ?? 0) - (cashPo?.v ?? 0),
     pending: { notArrived: arrivalsLeft.map((s) => ({ id: s.id, guestName: s.guest_name, room: s.room_number })), notCheckedOut: departuresLeft.map((s) => ({ id: s.id, guestName: s.guest_name, room: s.room_number })) },
   };
 }
