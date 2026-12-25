@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, BigButton, Card, EmptyState, ErrorBanner, IconTile, Loading, PressScale, Screen, useToast } from '@/components';
-import { elevation, pastel } from '@/theme';
+import { AppText, BigButton, Card, EmptyState, ErrorBanner, IconTile, Pending, PressScale, Screen, useToast } from '@/components';
+import { color, elevation, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -12,6 +12,7 @@ const mins = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(is
 
 /** Floor view: free tables in mint, busy ones in sun with running bill and time seated. Tap to open or continue. */
 export default function Cafe() {
+  useTheme();
   const { can } = useSession();
   const { data, error, refresh, refreshing } = useApi<{ tables: CafeTable[] }>('/v1/cafe/tables');
   const { data: today } = useApi<{ orders: OrderOut[]; salesPaise?: number }>('/v1/cafe/orders');
@@ -29,15 +30,15 @@ export default function Cafe() {
   const tables = data?.tables ?? [];
   const busy = tables.filter((t) => t.order).length;
   return (
-    <Screen title="Cafe" subtitle={data ? `${busy} of ${tables.length} tables busy` : undefined} onRefresh={refresh} refreshing={refreshing} footer={<BigButton icon="shopping-outline" label="New takeaway" onPress={() => void open()} />}>
-      <ErrorBanner error={error} onRetry={refresh} />
-      <View className="flex-row gap-3">
+    <Screen title="Cafe & restaurant" subtitle={data ? `${busy} of ${tables.length} tables busy` : undefined} onRefresh={refresh} refreshing={refreshing} footer={<BigButton icon="shopping-outline" label="New takeaway" onPress={() => void open()} />}>
+      <ErrorBanner error={data ? error : null} onRetry={refresh} />
+      <View className="flex-row gap-2">
         <IconTile icon="chef-hat" label="Kitchen" onPress={() => router.push('/cafe/kitchen')} />
-        {can('inventory.manage') ? <IconTile icon="silverware-variant" label="Menu & tables" onPress={() => router.push('/cafe/setup')} /> : null}
+        {can('inventory.manage') || can('org.manage') ? <IconTile icon="silverware-variant" label="Menu & tables" onPress={() => router.push('/cafe/setup')} /> : null}
         {today?.salesPaise !== undefined ? <IconTile icon="cash-register" label={`Today ${formatINRShort(today.salesPaise)}`} onPress={() => router.push('/cafe/sales')} /> : null}
       </View>
-      {!data ? <Loading /> : tables.length ? (
-        <View className="flex-row flex-wrap gap-3">
+      {!data ? <Pending error={error} onRetry={refresh} shape={['tiles']} /> : tables.length ? (
+        <View className="flex-row flex-wrap gap-2">
           {tables.map((t) => (
             <PressScale
               key={t.id}
@@ -45,8 +46,8 @@ export default function Cafe() {
               onPress={() => (t.order ? router.push(`/cafe/order/${t.order.id}`) : void open(t.id))}
               accessibilityRole="button"
               accessibilityLabel={`Table ${t.name}, ${t.order ? 'busy' : 'free'}`}
-              className="items-center justify-center gap-1 rounded-card border p-3"
-              style={[{ width: '30.5%', minHeight: 104, backgroundColor: t.order ? pastel.sun : pastel.leafSoft, borderColor: t.order ? pastel.sunGlow : pastel.borderGreen }, elevation.card]}
+              className="items-center justify-center gap-1 rounded-card border p-4"
+              style={[{ width: '30.5%', minHeight: 104, backgroundColor: t.order ? color.warningSoft : color.successSoft, borderColor: t.order ? color.warningFill : color.border }, elevation.card]}
             >
               <AppText variant="title" weight="bold">{t.name}</AppText>
               {t.order ? (
@@ -61,7 +62,7 @@ export default function Cafe() {
           ))}
         </View>
       ) : (
-        <EmptyState icon="table-chair" title="No tables yet" body="Add tables and dishes to start taking orders." action={can('inventory.manage') ? 'Set up' : undefined} onAction={() => router.push('/cafe/setup')} />
+        <EmptyState icon="table-chair" title="No tables yet" body="Add tables and dishes to start taking orders." action={can('inventory.manage') || can('org.manage') ? 'Set up' : undefined} onAction={() => router.push('/cafe/setup')} />
       )}
       {(today?.orders ?? []).length ? (
         <Card title="Paid today" tag={`${today!.orders.length} bills`}>
