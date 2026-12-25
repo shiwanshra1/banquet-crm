@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SPACE_TYPES } from '@atithi/shared';
-import { AppText, BigButton, Card, ChipPicker, ListRow, Loading, Screen, Sheet, TextField } from '@/components';
+import { AppText, BigButton, Card, ChipPicker, ListRow, Pending, Screen, Sheet, TextField } from '@/components';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -15,7 +15,7 @@ const SPACE_LABEL: Record<string, string> = { hall: 'Hall', lawn: 'Lawn', terrac
 export default function Settings() {
   const { can, reload } = useSession();
   const owner = can('org.manage');
-  const { data } = useApi<{ org: OrgDetail }>('/v1/org');
+  const { data, error, refresh } = useApi<{ org: OrgDetail }>('/v1/org');
   const { data: sp } = useApi<{ spaces: Space[] }>('/v1/org/spaces');
   const { run, busy, fields } = useSubmit();
   const [f, setF] = useState({ name: '', city: '', phone: '', gstin: '', gst: '', upi: '', hold: '' });
@@ -40,17 +40,17 @@ export default function Settings() {
       setSpace(null);
     }
   };
-  if (!data) return <Screen title="Property"><Loading /></Screen>;
+  if (!data) return <Screen title="Property"><Pending error={error} onRetry={refresh} shape={['form']} /></Screen>;
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   return (
     <Screen title="Property & halls" footer={owner ? <BigButton icon="content-save-outline" label="Save" onPress={save} loading={busy} /> : undefined}>
       {!owner ? <AppText tone="muted">Only the owner can change these.</AppText> : null}
-      <Card title="Property" green>
-        <View className="gap-3">
+      <Card title="Property" quiet>
+        <View className="gap-2">
           <TextField label="Name" value={f.name} onChangeText={set('name')} editable={owner} error={fields.name} />
           <TextField label="City" value={f.city} onChangeText={set('city')} editable={owner} />
           <TextField label="Phone" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" editable={owner} error={fields.phone} />
-          <View className="flex-row gap-3">
+          <View className="flex-row gap-2">
             <View className="flex-1"><TextField label="GSTIN" value={f.gstin} onChangeText={set('gstin')} autoCapitalize="characters" maxLength={15} editable={owner} error={fields.gstin} /></View>
             <View style={{ width: 96 }}><TextField label="GST %" value={f.gst} onChangeText={set('gst')} keyboardType="decimal-pad" editable={owner} /></View>
           </View>
@@ -68,11 +68,11 @@ export default function Settings() {
           <>
             <TextField label="Name" value={space.name} onChangeText={(v) => setSpace({ ...space, name: v })} />
             <ChipPicker options={SPACE_TYPES.map((t) => ({ value: t, label: SPACE_LABEL[t]! }))} value={space.type} onChange={(v) => setSpace({ ...space, type: v })} scroll />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Min guests" value={space.min} onChangeText={(v) => setSpace({ ...space, min: v })} keyboardType="number-pad" /></View>
               <View className="flex-1"><TextField label="Max guests" value={space.max} onChangeText={(v) => setSpace({ ...space, max: v })} keyboardType="number-pad" error={fields.capacityMax} /></View>
             </View>
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Plate rate" prefix="₹" value={space.plate} onChangeText={(v) => setSpace({ ...space, plate: v })} keyboardType="decimal-pad" /></View>
               <View className="flex-1"><TextField label="Hall rent" prefix="₹" value={space.rent} onChangeText={(v) => setSpace({ ...space, rent: v })} keyboardType="decimal-pad" /></View>
             </View>
