@@ -26,6 +26,16 @@ export function parse<S extends z.ZodType>(schema: S, body: unknown): z.infer<S>
   throw new ApiError(400, 'invalid', 'Some fields need fixing.', { fields });
 }
 
+/**
+ * A warning the person may go past ("warn, never block"): the first call fails with this code and `canContinue`;
+ * the app shows the message and, if they still want it, sends the same request with `ok: [code]`.
+ */
+export function warnUnless(body: unknown, code: string, message: string, more: object = {}) {
+  const ok = body && typeof body === 'object' ? (body as { ok?: unknown }).ok : undefined;
+  if (Array.isArray(ok) && ok.includes(code)) return;
+  throw new ApiError(409, code, message, { canContinue: true, ...more });
+}
+
 export const notFound = (what: string) => new ApiError(404, 'not_found', `${what} not found.`);
 
 /**
