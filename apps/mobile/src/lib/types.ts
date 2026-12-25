@@ -13,14 +13,18 @@ export interface Dashboard {
   leads?: { open: number; new: number; won30: number; lost30: number };
   money?: { collectedThisMonthPaise: number; dueThisWeekPaise: number; overdueBookings: number; overduePaise: number };
   stock?: { lowItems: number };
+  waiting: Waiting[];
+  rooms?: { total: number; inHouse: number; arrivals: number; departures: number };
 }
+/** One thing that needs this person; `path` is where to deal with it. */
+export interface Waiting { key: string; icon: string; title: string; path: string; count: number; level: 'now' | 'today' }
 export type LeadWithScore = Lead & { score: { score: number; tier: 'hot' | 'warm' | 'cold'; reasons: string[] } };
 
 export interface Booking {
   id: string; leadId?: string; spaceId: string; spaceName?: string; date: string; slot: string; status: string; holdExpiresAt?: string;
   title: string; clientName: string; clientPhone: string; eventType: string; guests: number; actualGuests?: number;
   platePaise?: number; rentPaise?: number; packageId?: string; addons?: Addon[]; gstPercent: number; startTime?: string; endTime?: string;
-  notes: string; beoNotes: string; quote?: { plates: number; addons: number; rent: number; discount: number; taxable: number; gst: { cgst: number; sgst: number; igst: number; total: number }; total: number };
+  notes: string; beoNotes: string; cancelReason?: string; quote?: { plates: number; addons: number; rent: number; discount: number; taxable: number; gst: { cgst: number; sgst: number; igst: number; total: number }; total: number };
   paidPaise?: number; duePaise?: number; createdAt: string;
 }
 export interface MilestoneOut { id: string; seq: number; label: string; duePaise: number; dueDate?: string; paidPaise: number; upi?: string }
@@ -51,7 +55,7 @@ export interface StaffOut { id: string; uid?: string; name: string; phone: strin
 export interface RegisterRow { staffId: string; name: string; title: string; status?: 'present' | 'half_day' | 'leave' | 'absent'; checkInAt?: string; checkOutAt?: string; method?: string; note?: string }
 export interface ShiftOut { id: string; staffId: string; staffName: string; date: string; startTime: string; endTime: string; bookingId?: string; bookingTitle?: string; roleNote: string }
 export interface TaskOut { id: string; title: string; bookingId?: string; bookingTitle?: string; staffId?: string; staffName?: string; dueDate?: string; status: 'open' | 'done' }
-export interface MyDay { staff: { id: string; name: string; title: string } | null; today: { status: string; checkInAt: string; checkOutAt?: string } | null; shifts: { id: string; date: string; startTime: string; endTime: string; bookingTitle?: string; roleNote: string }[]; tasks: { id: string; title: string; dueDate?: string }[] }
+export interface MyDay { staff: { id: string; name: string; title: string } | null; today: { status: string; checkInAt: string; checkOutAt?: string } | null; next: 'in' | 'out' | 'done'; leave?: boolean | string | null; shifts: { id: string; date: string; startTime: string; endTime: string; bookingTitle?: string; roleNote: string }[]; tasks: { id: string; title: string; dueDate?: string }[] }
 export interface PayrollRow { staffId: string; name: string; title: string; payType: string; ratePaise: number; present: number; halfDays: number; leave: number; paidDays: number; hours: number; payPaise: number }
 
 export interface CafeTable { id: string; name: string; seats: number; zone: string; order: { id: string; openedAt: string; guestName: string; subtotalPaise: number; unsent: number } | null }
@@ -63,7 +67,7 @@ export interface OrderOut {
 }
 
 export interface Room { id: string; number: string; type: string; ratePaise: number; floor: string }
-export interface StayOut { id: string; roomId: string; roomNumber: string; bookingId?: string; bookingTitle?: string; guestName: string; guestPhone: string; checkIn: string; checkOut: string; nights: number; ratePaise: number; gstPercent: number; status: 'reserved' | 'in' | 'out' | 'cancelled'; totalPaise: number }
+export interface StayOut { id: string; roomId: string; roomNumber: string; bookingId?: string; bookingTitle?: string; guestName: string; guestPhone: string; checkIn: string; checkOut: string; nights: number; ratePaise: number; gstPercent: number; status: 'reserved' | 'in' | 'out' | 'cancelled'; totalPaise: number; overdue?: boolean; roomType?: string }
 
 export interface MonthReport {
   month: string; events: number; eventRevenuePaise: number; collectedPaise: number; cafeSalesPaise: number; cafeOrders: number; roomRevenuePaise: number;
