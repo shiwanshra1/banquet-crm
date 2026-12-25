@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { AppText, BigButton, Card, KeyValue, Loading, Screen, TextField } from '@/components';
+import { AppText, BigButton, Card, KeyValue, Pending, Screen, TextField } from '@/components';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -15,7 +15,7 @@ const DIET_LABEL: Record<string, string> = { veg: 'Veg', non_veg: 'Non-veg', jai
 export default function Beo() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { can } = useSession();
-  const { data } = useApi<BookingDetail>(`/v1/bookings/${id}`);
+  const { data, error, refresh } = useApi<BookingDetail>(`/v1/bookings/${id}`);
   const { data: pk } = useApi<{ packages: PackageOut[] }>(can('inventory.view') ? '/v1/inventory/packages' : null);
   const { run, busy } = useSubmit();
   const [start, setStart] = useState('');
@@ -28,7 +28,7 @@ export default function Beo() {
     setEnd(b.endTime ?? '');
     setNotes(b.beoNotes);
   }, [b]);
-  if (!b || !data) return <Screen title="Kitchen sheet"><Loading /></Screen>;
+  if (!b || !data) return <Screen title="Kitchen sheet"><Pending error={error} onRetry={refresh} shape={['detail', 'text', 'list']} /></Screen>;
   const menu = pk?.packages.find((p) => p.id === b.packageId);
   const plates = b.actualGuests ?? b.guests;
   const diet = Object.entries(data.guestSummary.byDiet).map(([k, v]) => `${DIET_LABEL[k] ?? k} ${v}`).join(' · ');
@@ -50,7 +50,7 @@ export default function Beo() {
   };
   return (
     <Screen title="Kitchen sheet" subtitle={b.title} footer={<BigButton icon="whatsapp" label="Share with staff" onPress={() => void Share.share({ message: text })} />}>
-      <Card tag={`${dateLabel(b.date as never, true)} · ${SLOT_LABEL[b.slot]}`} title={`${plates} plates`} green>
+      <Card tag={`${dateLabel(b.date as never, true)} · ${SLOT_LABEL[b.slot]}`} title={`${plates} plates`} quiet>
         <KeyValue k="Hall" v={b.spaceName ?? '—'} />
         <KeyValue k="Menu" v={data.package?.name ?? 'Not set'} />
         {diet ? <KeyValue k="Food split (guest list)" v={diet} /> : null}
@@ -64,8 +64,8 @@ export default function Beo() {
       ) : null}
       {can('crm.manage') ? (
         <Card title="Timing & instructions">
-          <View className="gap-3">
-            <View className="flex-row gap-3">
+          <View className="gap-2">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Start (HH:MM)" value={start} onChangeText={setStart} placeholder="19:00" maxLength={5} /></View>
               <View className="flex-1"><TextField label="End (HH:MM)" value={end} onChangeText={setEnd} placeholder="23:30" maxLength={5} /></View>
             </View>
