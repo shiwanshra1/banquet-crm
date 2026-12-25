@@ -5,6 +5,8 @@ export interface AttendanceDay {
   date: string;
   checkInAt: string;
   checkOutAt?: string;
+  /** Minutes away between a morning and an evening shift. */
+  breakMinutes?: number;
   status: 'present' | 'half_day' | 'leave' | 'absent';
   /** Approved paid leave (casual or sick). Only monthly staff are paid for it. */
   paidLeave?: boolean;
@@ -14,9 +16,9 @@ export interface AttendanceDay {
 export const PAID_LEAVE: readonly string[] = ['casual', 'sick'];
 
 /** Hours between check-in and check-out (0 when not checked out), rounded to 0.1 h. */
-export function hoursWorked(a: Pick<AttendanceDay, 'checkInAt' | 'checkOutAt'>): number {
+export function hoursWorked(a: Pick<AttendanceDay, 'checkInAt' | 'checkOutAt' | 'breakMinutes'>): number {
   if (!a.checkOutAt) return 0;
-  const h = (Date.parse(a.checkOutAt) - Date.parse(a.checkInAt)) / 3_600_000;
+  const h = (Date.parse(a.checkOutAt) - Date.parse(a.checkInAt)) / 3_600_000 - (a.breakMinutes ?? 0) / 60;
   return h > 0 ? Math.round(h * 10) / 10 : 0;
 }
 
@@ -49,6 +51,22 @@ export function payFor(p: { payType: PayType; ratePaise: number; days: readonly 
     : p.payType === 'daily' ? Math.round(p.ratePaise * paidDays)
     : Math.round(p.ratePaise * hours);
   return { present, halfDays: half, leave, paidDays, hours, missingOut, payPaise: pay };
+}
+
+/** Minutes after this much grace count as late. */
+export const LATE_GRACE = 10;
+const mins = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+/** How late someone came for a shift start ("09:00", India time). 0 when on time or within the grace. */
+export function lateMinutes(checkInAt: string, shiftStart?: string | null): number {
+  if (!shiftStart || !checkInAt) return 0;
+  const ist = new Date(Date.parse(checkInAt) + 330 * 60_000);
+  const late = ist.getUTCHours() * 60 + ist.getUTCMinutes() - mins(shiftStart);
+  return late > LATE_GRACE ? late : 0;
+}
+/** Planned hours of a shift; an end at or before the start is the next morning. */
+export function shiftHours(start: string, end: string): number {
+  const m = mins(end) - mins(start);
+  return (m <= 0 ? m + 1440 : m) / 60;
 }
 
 /** Month as YYYY-MM → its first and last date. */
