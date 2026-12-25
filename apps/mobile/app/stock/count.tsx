@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, BigButton, Card, Loading, Screen, TextField } from '@/components';
+import { AppText, BigButton, Card, Pending, Screen, TextField } from '@/components';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -12,7 +12,7 @@ import type { StockRow } from '@/lib/types';
 /** Physical stock count: type what you see on the shelf; differences are saved as adjustments. */
 export default function Count() {
   const { can } = useSession();
-  const { data } = useApi<{ items: StockRow[] }>('/v1/inventory/items?days=7');
+  const { data, error, refresh } = useApi<{ items: StockRow[] }>('/v1/inventory/items?days=7');
   const { run, busy } = useSubmit();
   const [counts, setCounts] = useState<Record<string, string>>({});
   const filled = Object.entries(counts).filter(([, v]) => v.trim() !== '' && Number(v) >= 0);
@@ -23,7 +23,7 @@ export default function Count() {
       router.back();
     }
   };
-  if (!data) return <Screen title="Stock count"><Loading /></Screen>;
+  if (!data) return <Screen title="Stock count"><Pending error={error} onRetry={refresh} shape={['search', 'list']} /></Screen>;
   return (
     <Screen title="Stock count" subtitle={`${filled.length} of ${data.items.length} counted`} footer={can('inventory.manage') ? <BigButton icon="clipboard-check-outline" label="Save count" onPress={save} loading={busy} disabled={!filled.length} disabledReason="Type at least one count" /> : undefined}>
       <AppText tone="muted">Leave blank what you did not count. The app fixes the difference and keeps a record.</AppText>
@@ -32,7 +32,7 @@ export default function Count() {
         const diff = v.trim() === '' ? null : Number(v) - i.onHand;
         return (
           <Card key={i.itemId}>
-            <View className="flex-row items-center gap-3">
+            <View className="flex-row items-center gap-2">
               <View className="flex-1">
                 <AppText weight="bold">{i.name}</AppText>
                 <AppText variant="caption" tone="muted">App says {qty(i.onHand, i.unit)}</AppText>
