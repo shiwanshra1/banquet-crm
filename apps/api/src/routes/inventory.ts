@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { IN_LIST, all, audit, first, jsonArr, list, newId, nowIso } from '../lib/db';
 import { ApiError, notFound, parse, parsePatch } from '../lib/errors';
-import { requireOrg, requirePerm } from '../middleware/auth';
+import { requireAny, requireOrg, requirePerm } from '../middleware/auth';
 
 export const inventory = new Hono<AppEnv>();
 inventory.use('*', requireOrg, requirePerm('inventory.view'));
@@ -234,7 +234,7 @@ inventory.get('/pos', async (c) => {
   return c.json({
     pos: pos.map((p) => {
       const ls = lines.filter((l) => l.po_id === p.id).map((l) => ({ itemId: l.item_id, name: l.name, unit: l.unit, qty: l.qty, unitCostPaise: l.unit_cost_paise }));
-      return { id: p.id, vendorId: p.vendor_id, vendorName: p.vendor_name, vendorPhone: p.vendor_phone ?? '', status: p.status, expectedOn: p.expected_on ?? undefined, note: p.note, createdAt: p.created_at, receivedAt: p.received_at ?? undefined, lines: ls, totalPaise: ls.reduce((s, l) => s + Math.round(Number(l.qty) * Number(l.unitCostPaise)), 0) };
+      return { id: p.id, vendorId: p.vendor_id, vendorName: p.vendor_name, vendorPhone: p.vendor_phone ?? '', status: p.status, expectedOn: p.expected_on ?? undefined, note: p.note, createdAt: p.created_at, receivedAt: p.received_at ?? undefined, paidPaise: p.paid_paise ?? undefined, paidMethod: p.paid_method ?? undefined, paidAt: p.paid_at ?? undefined, lines: ls, totalPaise: ls.reduce((s, l) => s + Math.round(Number(l.qty) * Number(l.unitCostPaise)), 0) };
     }),
   });
 });
@@ -249,6 +249,19 @@ inventory.post('/pos', manage, async (c) => {
     ...b.lines.map((l) => c.env.DB.prepare('INSERT INTO po_lines (po_id, item_id, qty, unit_cost_paise) VALUES (?, ?, ?, ?)').bind(id, l.itemId, l.qty, l.unitCostPaise)),
   ]);
   return c.json({ id }, 201);
+});
+
+/** The supplier was paid. Cash comes off the drawer at day close. */
+inventory.post('/pos/:id/paid', requireAny('inventory.manage', 'money.view'), async (c) => {
+  const b = parse(z.object({ amountPaise: z.number().int().min(1).max(1e11), method: z.enum(['cash', 'upi', 'bank', 'card']) }), await c.req.json());
+  const db = c.env.DB;
+  const po = await first<{ id: string; status: string; paid_at: string | null; vendor: string }>(db, 'SELECT id, status, paid_at, (SELECT name FROM vendors v WHERE v.id = purchase_orders.vendor_id) AS vendor FROM purchase_orders WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
+  if (!po) throw notFound('Purchase order');
+  if (po.status !== 'received' && po.status !== 'sent') throw new ApiError(409, 'bad_state', 'Only an order that was sent or received can be paid.');
+  const r = await db.prepare('UPDATE purchase_orders SET paid_paise = ?, paid_method = ?, paid_at = ? WHERE id = ? AND paid_at IS NULL').bind(b.amountPaise, b.method, nowIso(), po.id).run();
+  if (!r.meta.changes) throw new ApiError(409, 'closed', 'This supplier bill is already paid.');
+  await audit(db, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'po_paid', entity: 'po', entityId: po.id, summary: `Paid ₹${b.amountPaise / 100} to ${po.vendor} by ${b.method}` }).run();
+  return c.json({ ok: true });
 });
 
 /** Mark sent / cancelled, or received: receiving books every line into stock as a purchase. */
