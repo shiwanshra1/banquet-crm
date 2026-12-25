@@ -5,9 +5,20 @@ set -e
 SRC="$1"
 export JAVA_HOME="${JAVA_HOME:-/c/Program Files/Microsoft/jdk-17.0.21.103-hotspot}"
 export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"
+# A space in the Windows user name makes the build call the C++ compiler by its short name (CLANG_~1), and then
+# linking fails with "undefined symbol: std::...". Reach the same SDK through a folder link without a space.
+case "$ANDROID_HOME" in *" "*)
+  [ -e /c/sdk ] || powershell -NoProfile -Command 'New-Item -ItemType Junction -Path C:\sdk -Target "$env:LOCALAPPDATA\Android\Sdk" | Out-Null'
+  [ -d /c/sdk/platform-tools ] || { echo "C:\\sdk does not point to the Android SDK"; exit 1; }
+  export ANDROID_HOME=C:/sdk ;;
+esac
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
-export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+export PATH="$JAVA_HOME/bin:$(cygpath -u "$ANDROID_HOME")/platform-tools:$PATH"
 export NODE_OPTIONS=--max-old-space-size=4096
+# Java talks to itself through a small socket file in the temp folder. On some laptops that fails there
+# ("Unable to establish loopback connection"), so keep the file in a short folder.
+mkdir -p /c/x/tmp
+export JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:/x/tmp"
 if [ ! -d /c/af/.git ]; then git -c core.longpaths=true clone -q https://github.com/shiwanshra1/banquet-crm.git /c/af; fi
 cd /c/af && git config core.longpaths true && git pull -q --ff-only
 for f in google-services.json .env; do [ -f "$SRC/apps/mobile/$f" ] || { echo "Missing apps/mobile/$f (see docs/HANDOVER.md)"; exit 1; }; cp "$SRC/apps/mobile/$f" /c/af/apps/mobile/; done
@@ -30,6 +41,6 @@ android {
 }
 GRADLE
 
-./gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain -Dorg.gradle.internal.http.socketTimeout=300000 -Dorg.gradle.internal.http.connectionTimeout=300000
+./gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain --max-workers=4 "-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m" -Dorg.gradle.internal.http.socketTimeout=300000 -Dorg.gradle.internal.http.connectionTimeout=300000
 echo "== done $(date +%T)"
 ls -la app/build/outputs/apk/release/
