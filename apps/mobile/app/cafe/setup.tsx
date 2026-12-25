@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { DIETS } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, ListRow, Loading, Screen, Segmented, Sheet, SwitchRow, TextField } from '@/components';
+import { AppText, Badge, BigButton, Card, ChipPicker, ListRow, Pending, Screen, Segmented, Sheet, SwitchRow, TextField } from '@/components';
 import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { formatINR, paiseToInput, rupeesToPaise, UNIT_LABEL } from '@/lib/format';
@@ -15,7 +15,7 @@ type Dish = { id?: string; name: string; category: string; price: string; diet: 
 export default function CafeSetup() {
   const [tab, setTab] = useState<'menu' | 'tables'>('menu');
   const { data: mn } = useApi<{ menu: MenuItemOut[] }>('/v1/cafe/menu');
-  const { data: tb } = useApi<{ tables: CafeTable[] }>('/v1/cafe/tables');
+  const { data: tb, error, refresh } = useApi<{ tables: CafeTable[] }>('/v1/cafe/tables');
   const { data: it } = useApi<{ items: StockRow[] }>('/v1/inventory/items?days=7');
   const { run, busy } = useSubmit();
   const [dish, setDish] = useState<Dish | null>(null);
@@ -59,7 +59,7 @@ export default function CafeSetup() {
     if (ok) invalidate('/v1/cafe');
   };
 
-  if (!mn || !tb) return <Screen title="Menu & tables"><Loading /></Screen>;
+  if (!mn || !tb) return <Screen title="Menu & tables"><Pending error={error} onRetry={refresh} shape={['segments', 'list']} /></Screen>;
   const cost = dish ? Object.entries(dish.lines).reduce((s, [iid, v]) => s + (Number(v) || 0) * (items.find((i) => i.itemId === iid)?.costPaise ?? 0), 0) : 0;
   return (
     <Screen
@@ -94,7 +94,7 @@ export default function CafeSetup() {
         {dish ? (
           <>
             <TextField label="Dish" value={dish.name} onChangeText={(v) => setDish({ ...dish, name: v })} placeholder="Masala chai" />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Section" value={dish.category} onChangeText={(v) => setDish({ ...dish, category: v })} placeholder="beverages" /></View>
               <View className="flex-1"><TextField label="Price" prefix="₹" value={dish.price} onChangeText={(v) => setDish({ ...dish, price: v })} keyboardType="decimal-pad" /></View>
             </View>
@@ -102,7 +102,7 @@ export default function CafeSetup() {
             {dish.id ? <SwitchRow title="On the menu today" subtitle="Turn off when sold out" value={dish.active} onChange={(v) => setDish({ ...dish, active: v })} /> : null}
             <AppText variant="label" weight="bold">Recipe per plate (optional)</AppText>
             {items.map((i) => (
-              <View key={i.itemId} className="flex-row items-center gap-3">
+              <View key={i.itemId} className="flex-row items-center gap-2">
                 <AppText className="flex-1">{i.name}</AppText>
                 <View style={{ width: 120 }}><TextField label={UNIT_LABEL[i.unit]!} value={dish.lines[i.itemId] ?? ''} onChangeText={(v) => setDish({ ...dish, lines: { ...dish.lines, [i.itemId]: v } })} keyboardType="decimal-pad" placeholder="0" /></View>
               </View>
@@ -116,7 +116,7 @@ export default function CafeSetup() {
         {tables ? (
           <>
             <TextField label="Names" value={tables.names} onChangeText={(v) => setTables({ ...tables, names: v })} hint={`“T1-T6” or “1, 2, Garden 1” → ${parseNames(tables.names).length} tables`} />
-            <View className="flex-row gap-3">
+            <View className="flex-row gap-2">
               <View className="flex-1"><TextField label="Seats each" value={tables.seats} onChangeText={(v) => setTables({ ...tables, seats: v })} keyboardType="number-pad" /></View>
               <View className="flex-1"><TextField label="Area (optional)" value={tables.zone} onChangeText={(v) => setTables({ ...tables, zone: v })} placeholder="Terrace" /></View>
             </View>
