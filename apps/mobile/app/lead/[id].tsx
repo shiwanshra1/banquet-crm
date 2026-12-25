@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LEAD_STAGES } from '@atithi/shared';
-import { AppText, BigButton, Card, ChipPicker, Divider, ErrorBanner, Icon, KeyValue, ListRow, Loading, Screen, Sheet, StatusBadge, TextField, TierBadge } from '@/components';
-import { color } from '@/theme';
+import { AppText, BigButton, Card, ChipPicker, Divider, ErrorBanner, Icon, IconTile, KeyValue, ListRow, Pending, Screen, Sheet, StatusBadge, TextField, TierBadge } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { dateLabel, EVENT_LABEL, formatINR, SLOT_LABEL, SOURCE_LABEL, STAGE_LABEL } from '@/lib/format';
+import { callPhone, whatsApp } from '@/lib/links';
 import { useSubmit } from '@/lib/useSubmit';
 import type { LeadWithScore } from '@/lib/types';
 
@@ -14,8 +15,9 @@ const LOST = ['Price too high', 'Date not available', 'Chose another venue', 'Ev
 
 /** One lead: score and why, quick contact, move through stages, turn into a booking. */
 export default function LeadDetail() {
+  useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data, error, loading, refresh } = useApi<{ lead: LeadWithScore; bookings: { id: string; date: string; slot: string; status: string; title: string }[] }>(`/v1/leads/${id}`);
+  const { data, error, refresh } = useApi<{ lead: LeadWithScore; bookings: { id: string; date: string; slot: string; status: string; title: string }[] }>(`/v1/leads/${id}`);
   const { run } = useSubmit();
   const [lostOpen, setLostOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -35,11 +37,11 @@ export default function LeadDetail() {
   return (
     <Screen title={l?.name ?? 'Lead'} subtitle={l ? `${EVENT_LABEL[l.eventType]} · ${SOURCE_LABEL[l.source]}` : undefined} onRefresh={refresh}>
       <ErrorBanner error={error} onRetry={refresh} />
-      {loading && !l ? <Loading /> : null}
+      {!l ? <Pending error={error} onRetry={refresh} shape={['detail', 'actions', 'text']} /> : null}
       {l ? (
         <>
-          <Card green>
-            <View className="flex-row items-center gap-3">
+          <Card quiet>
+            <View className="flex-row items-center gap-2">
               <View className="flex-1">
                 <AppText variant="tag" tone="muted" caps>Chance to book</AppText>
                 <AppText variant="display" weight="bold">{l.score.score}%</AppText>
@@ -47,19 +49,20 @@ export default function LeadDetail() {
               <TierBadge tier={l.score.tier} />
             </View>
             {l.score.reasons.map((r) => (
-              <View key={r} className="flex-row items-center gap-2 py-0.5">
+              <View key={r} className="flex-row items-center gap-2 py-1">
                 <Icon name="circle-small" size={20} color={color.inkMuted} />
                 <AppText variant="caption" tone="muted">{r}</AppText>
               </View>
             ))}
           </Card>
-          <View className="flex-row gap-3">
-            <View className="flex-1"><BigButton variant="soft" icon="phone-outline" label="Call" onPress={() => void Linking.openURL(`tel:${l.phone}`)} /></View>
-            <View className="flex-1"><BigButton variant="soft" icon="whatsapp" label="WhatsApp" onPress={() => void Linking.openURL(`https://wa.me/91${l.phone}?text=${encodeURIComponent(message)}`)} /></View>
+          <View className="flex-row gap-2">
+            <IconTile icon="phone-outline" label="Call" onPress={() => callPhone(l.phone)} />
+            <IconTile icon="whatsapp" label="WhatsApp" onPress={() => whatsApp(l.phone, message)} />
+            <IconTile icon="history" label="History" onPress={() => router.push(`/customer/${l.phone}`)} />
+            {l.stage !== 'won' && l.stage !== 'lost' ? <IconTile icon="calendar-plus" label="Book" onPress={() => router.push(`/booking/new?leadId=${l.id}`)} /> : null}
           </View>
           <Card title="Details">
             <KeyValue k="Phone" v={`+91 ${l.phone}`} />
-            <AppText variant="caption" weight="bold" tone="primary" onPress={() => router.push(`/customer/${l.phone}`)}>Guest history →</AppText>
             <KeyValue k="Date" v={l.eventDate ? `${dateLabel(l.eventDate, true)}${l.dateFlexible ? ' (flexible)' : ''}` : 'Not fixed'} />
             <KeyValue k="Slot" v={l.slot ? SLOT_LABEL[l.slot]! : '—'} />
             <KeyValue k="Guests" v={l.guests ? String(l.guests) : '—'} />
