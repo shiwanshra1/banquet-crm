@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { color, feel, springs } from '@/theme';
+import { color, feel, springs, useTheme } from '@/theme';
 import { haptic } from '@/lib/haptics';
 import { AppText } from '../AppText';
 import { Icon, type IconName } from '../Icon';
@@ -14,6 +14,7 @@ import { tap } from '../tap';
  * (a double tap confirms), since they cannot hold.
  */
 export function HoldToConfirm({ label, holdLabel, icon = 'delete-outline', onConfirm, testID }: { label: string; holdLabel: string; icon?: IconName; onConfirm: () => void; testID?: string }) {
+  useTheme();
   const p = useSharedValue(0);
   const s = useSharedValue(1);
   const [width, setWidth] = useState(0);
@@ -57,7 +58,7 @@ export function HoldToConfirm({ label, holdLabel, icon = 'delete-outline', onCon
         className="overflow-hidden rounded-button border-2 border-danger bg-danger-soft"
       >
         <Animated.View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: color.danger }, fill]} />
-        <View className="flex-1 flex-row items-center justify-center gap-3 px-6">
+        <View className="flex-1 flex-row items-center justify-center gap-2 px-6">
           <Icon name={icon} size={24} color={holding ? color.onDanger : color.danger} />
           <AppText variant="bodyLg" weight="bold" tone={holding ? 'inverse' : 'danger'}>
             {holding ? holdLabel : label}
