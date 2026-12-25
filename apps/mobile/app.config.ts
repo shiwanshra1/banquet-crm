@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   name: 'AtithiFlow',
   slug: 'atithiflow',
   scheme: 'atithiflow',
-  version: '0.2.0',
+  version: '0.3.0',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   icon: './assets/brand/icon.png',
@@ -20,11 +20,13 @@ const config: ExpoConfig = {
   backgroundColor: '#F2F7FC',
   android: {
     package: 'in.atithiflow.app',
-    versionCode: 2,
+    versionCode: 3,
     predictiveBackGestureEnabled: true,
     adaptiveIcon: { foregroundImage: './assets/brand/adaptive-icon.png', backgroundColor: '#0755A6' },
     ...(googleServicesFile ? { googleServicesFile } : {}),
-    permissions: ['VIBRATE'],
+    permissions: ['VIBRATE', 'CAMERA'],
+    // The camera only reads QR codes: no sound, no saved pictures.
+    blockedPermissions: ['android.permission.RECORD_AUDIO'],
   },
   plugins: [
     './plugins/withReleaseSigning',
@@ -34,6 +36,8 @@ const config: ExpoConfig = {
     ['expo-splash-screen', { image: './assets/brand/splash.png', imageWidth: 200, resizeMode: 'contain', backgroundColor: '#F2F7FC' }],
     ...(googleServicesFile ? ['@react-native-firebase/app', '@react-native-firebase/auth'] : []),
     '@react-native-google-signin/google-signin',
+    ['expo-camera', { cameraPermission: 'Reads staff QR codes for attendance.', recordAudioAndroid: false }],
+    'expo-document-picker',
     [
       'expo-build-properties',
       {
