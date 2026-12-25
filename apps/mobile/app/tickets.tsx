@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { TICKET_KINDS } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, ErrorBanner, ListRow, Loading, Screen, Segmented, Sheet, SwitchRow, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, ErrorBanner, ListRow, Pending, Screen, Segmented, Sheet, SwitchRow, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
+import { useAddParam } from '@/lib/links';
 import { useSubmit } from '@/lib/useSubmit';
 import { ago, TICKET_ICON, TICKET_LABEL } from '@/lib/labels3';
 import type { Ticket } from '@/lib/types3';
@@ -19,6 +20,7 @@ const STATUS_LABEL = { open: 'Open', in_progress: 'Working', done: 'Done', cance
 
 /** Repairs, complaints, incidents, lost & found. A broken room can be blocked from sale until fixed. */
 export default function Tickets() {
+  useTheme();
   const params = useLocalSearchParams<{ roomId?: string }>();
   const { can } = useSession();
   const [tab, setTab] = useState<'open' | 'closed'>('open');
@@ -31,6 +33,7 @@ export default function Tickets() {
   const { run, busy, fields } = useSubmit();
   const after = () => invalidate('/v1/hotel', '/v1/command', '/v1/rooms');
 
+  useAddParam(() => setForm({ kind: 'maintenance', title: '', detail: '', location: '', priority: 'normal', blockRoom: false }));
   useEffect(() => {
     if (params.roomId) setForm({ kind: 'maintenance', title: '', detail: '', roomId: params.roomId, location: '', priority: 'normal', blockRoom: false });
   }, [params.roomId]);
@@ -51,17 +54,17 @@ export default function Tickets() {
   const rooms = rm?.rooms ?? [];
   const staff = ps?.staff ?? [];
   return (
-    <Screen title="Repairs & issues" onRefresh={refresh} refreshing={refreshing} footer={<BigButton icon="wrench-outline" label="Report something" onPress={() => setForm({ kind: 'maintenance', title: '', detail: '', location: '', priority: 'normal', blockRoom: false })} />}>
+    <Screen title="Repairs" onRefresh={refresh} refreshing={refreshing} footer={<BigButton icon="wrench-outline" label="Report something" onPress={() => setForm({ kind: 'maintenance', title: '', detail: '', location: '', priority: 'normal', blockRoom: false })} />}>
       <Segmented options={[{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }]} value={tab} onChange={setTab} />
-      <ErrorBanner error={error} onRetry={refresh} />
-      {!data ? <Loading /> : !data.tickets.length ? <EmptyState icon="hammer-wrench" title={tab === 'open' ? 'Nothing broken' : 'No closed tickets yet'} /> : (
+      <ErrorBanner error={data ? error : null} onRetry={refresh} />
+      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : !data.tickets.length ? <EmptyState icon="hammer-wrench" title={tab === 'open' ? 'Nothing broken' : 'No closed tickets yet'} /> : (
         <Card>
           {data.tickets.map((t) => (
             <ListRow
               key={t.id}
               icon={(TICKET_ICON[t.kind] ?? 'wrench-outline') as IconName}
-              iconBg={t.priority === 'urgent' ? pastel.dangerSoft : pastel.blueSoft}
-              iconColor={t.priority === 'urgent' ? pastel.danger : pastel.blueText}
+              iconBg={t.priority === 'urgent' ? color.dangerSoft : color.primarySoft}
+              iconColor={t.priority === 'urgent' ? color.danger : color.primary}
               title={`${t.roomNumber ? `Room ${t.roomNumber} · ` : t.location ? `${t.location} · ` : ''}${t.title}`}
               subtitle={`${TICKET_LABEL[t.kind] ?? t.kind} · ${t.byName || 'someone'} · ${ago(t.createdAt)}${t.assignedName ? ` · ${t.assignedName}` : ''}${t.roomBlocked ? ' · room blocked' : ''}`}
               right={<Badge tone={STATUS_TONE[t.status as keyof typeof STATUS_TONE] ?? 'grey'} label={t.priority === 'urgent' && t.status === 'open' ? 'Urgent' : STATUS_LABEL[t.status as keyof typeof STATUS_LABEL] ?? t.status} />}
