@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import {
-  CheckInInput, MarkInput, PAID_LEAVE, ShiftInput, StaffInput, StaffUpdate, TaskInput, addDays, monthRange, payFor, toCsv, todayIST,
+  CheckInInput, MarkInput, PAID_LEAVE, ScanInput, ShiftInput, StaffInput, StaffUpdate, TaskInput, addDays, hoursWorked, lateMinutes, monthRange, payFor, shiftHours, toCsv, todayIST,
   type AttendanceDay, type PayType,
 } from '@atithi/shared';
 import type { AppEnv } from '../env';
-import { IN_LIST, all, audit, first, list, newId, nowIso } from '../lib/db';
+import { IN_LIST, all, audit, first, list, newId, nowIso, randomToken } from '../lib/db';
 import { ApiError, notFound, parse, parsePatch } from '../lib/errors';
 import { has, requireAny, requireOrg, requirePerm } from '../middleware/auth';
 
@@ -74,7 +74,46 @@ hr.patch('/staff/:id', manage, async (c) => {
   if (!set.length) return c.json({ ok: true });
   const r = await c.env.DB.prepare(`UPDATE staff SET ${set.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ? AND org_id = ?`).bind(...set.map(([, v]) => v), c.req.param('id'), c.get('orgId')).run();
   if (!r.meta.changes) throw notFound('Staff member');
-  return c.json({ ok: true });
+  if (u.active !== false) return c.json({ ok: true });
+  // They left the job: nobody should wait for them on a future shift or an open task.
+  const id = c.req.param('id');
+  const [gone, freed] = await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM shifts WHERE staff_id = ? AND org_id = ? AND date > ?').bind(id, c.get('orgId'), todayIST()),
+    c.env.DB.prepare("UPDATE tasks SET staff_id = NULL WHERE staff_id = ? AND org_id = ? AND status = 'open'").bind(id, c.get('orgId')),
+  ]);
+  const login = await first(c.env.DB, 'SELECT 1 AS x FROM staff s JOIN members m ON m.uid = s.uid AND m.org_id = s.org_id WHERE s.id = ?', id);
+  return c.json({ ok: true, shiftsRemoved: gone!.meta.changes, tasksFreed: freed!.meta.changes, stillHasLogin: !!login });
+});
+
+// ── Staff QR codes ────────────────────────────────────────────────────────
+/** What the QR holds: nothing personal, only an id and a secret that can be replaced. */
+async function badgeFor(db: D1Database, orgId: string, staffId: string, fresh = false) {
+  await db.prepare(`UPDATE staff SET badge_key = ? WHERE id = ? AND org_id = ? ${fresh ? '' : 'AND badge_key IS NULL'}`).bind(randomToken(9), staffId, orgId).run();
+  const s = await first<{ id: string; name: string; title: string; badge_key: string; active: number }>(db, 'SELECT id, name, title, badge_key, active FROM staff WHERE id = ? AND org_id = ?', staffId, orgId);
+  if (!s) throw notFound('Staff member');
+  if (s.active !== 1) throw new ApiError(409, 'inactive_staff', `${s.name} no longer works here.`);
+  return { staffId: s.id, name: s.name, title: s.title, code: `AFS.${s.id}.${s.badge_key}` };
+}
+hr.get('/staff/:id/badge', manage, async (c) => c.json(await badgeFor(c.env.DB, c.get('orgId'), c.req.param('id'))));
+/** Every working person's card, for printing them all on one go. */
+hr.get('/badges', manage, async (c) => {
+  const orgId = c.get('orgId');
+  const none = await all<{ id: string }>(c.env.DB, 'SELECT id FROM staff WHERE org_id = ? AND active = 1 AND badge_key IS NULL', orgId);
+  if (none.length) await c.env.DB.batch(none.map((s) => c.env.DB.prepare('UPDATE staff SET badge_key = ? WHERE id = ? AND badge_key IS NULL').bind(randomToken(9), s.id)));
+  const rows = await all<{ id: string; name: string; title: string; badge_key: string }>(c.env.DB, 'SELECT id, name, title, badge_key FROM staff WHERE org_id = ? AND active = 1 ORDER BY name', orgId);
+  return c.json({ badges: rows.map((s) => ({ staffId: s.id, name: s.name, title: s.title, code: `AFS.${s.id}.${s.badge_key}` })) });
+});
+/** A lost or copied card: the old QR stops working at once. */
+hr.post('/staff/:id/badge/new', manage, async (c) => {
+  const b = await badgeFor(c.env.DB, c.get('orgId'), c.req.param('id'), true);
+  await audit(c.env.DB, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'badge_new', entity: 'staff', entityId: b.staffId, summary: `Made a new QR code for ${b.name}` }).run();
+  return c.json(b);
+});
+/** My own QR code, to show at the entrance. */
+hr.get('/badge', requirePerm('self.service'), async (c) => {
+  const st = await first<{ id: string }>(c.env.DB, 'SELECT id FROM staff WHERE org_id = ? AND uid = ? AND active = 1', c.get('orgId'), c.get('caller').uid);
+  if (!st) throw new ApiError(409, 'not_staff', 'Ask your manager to link your app login to your staff profile.');
+  return c.json(await badgeFor(c.env.DB, c.get('orgId'), st.id));
 });
 
 // ── Shifts ────────────────────────────────────────────────────────────────
@@ -146,6 +185,25 @@ hr.post('/checkin', requirePerm('self.service'), async (c) => {
   const secret = await kioskSecret(db, orgId);
   const w = Math.floor(Date.now() / WINDOW_MS);
   if (code !== (await codeFor(secret, w)) && code !== (await codeFor(secret, w - 1))) throw new ApiError(400, 'invalid', 'Wrong or old code. Check the manager’s screen.', { fields: { code: 'Wrong or old code' } });
+  return c.json(await punch(db, orgId, st, want));
+});
+
+/** The entrance phone reads a staff QR code: in, out, or back from a break. Works for people who have no phone. */
+hr.post('/scan', manage, async (c) => {
+  const { code } = parse(ScanInput, await c.req.json());
+  const m = /^AFS\.([^.]+)\.([^.]+)$/.exec(code);
+  if (!m) throw new ApiError(400, 'not_a_badge', 'This is not a staff QR code.');
+  const st = await first<{ id: string; name: string; active: number; badge_key: string | null }>(c.env.DB, 'SELECT id, name, active, badge_key FROM staff WHERE id = ? AND org_id = ?', m[1], c.get('orgId'));
+  if (!st || st.badge_key !== m[2]) throw new ApiError(400, 'old_badge', 'This QR code is old or from another property. Make a new one in Staff.');
+  if (st.active !== 1) throw new ApiError(409, 'inactive_staff', `${st.name} no longer works here.`);
+  return c.json(await punch(c.env.DB, c.get('orgId'), st, undefined, true));
+});
+
+/**
+ * One tap or scan. `want` is what the person meant; a scan has no `want` and simply goes to the next step.
+ * After a check-out the same day, coming back opens the day again and the gap is kept as a break.
+ */
+async function punch(db: D1Database, orgId: string, st: { id: string; name: string }, want?: 'in' | 'out', scan = false) {
   const today = todayIST();
   const at = nowIso();
   type Row = { date: string; check_in_at: string; check_out_at: string | null; status: string };
@@ -153,39 +211,48 @@ hr.post('/checkin', requirePerm('self.service'), async (c) => {
     first<Row>(db, 'SELECT date, check_in_at, check_out_at, status FROM attendance WHERE staff_id = ? AND date = ?', st.id, today),
     first<Row>(db, "SELECT date, check_in_at, check_out_at, status FROM attendance WHERE staff_id = ? AND date = ? AND check_out_at IS NULL AND status IN ('present', 'half_day')", st.id, addDays(today, -1)),
   ]);
+  const who = scan ? st.name : 'You';
   const checkOut = async (row: Row) => {
     if (want === 'in') throw new ApiError(409, 'already_in', 'You are already checked in.');
     // Two quick taps must not send someone home a second after they arrive.
-    if (Date.now() - Date.parse(row.check_in_at) < 5 * 60_000) throw new ApiError(409, 'just_in', 'You checked in a moment ago. You are in.');
+    if (Date.now() - Date.parse(row.check_in_at) < 5 * 60_000) throw new ApiError(409, 'just_in', `${who} checked in a moment ago.`);
     await db.prepare('UPDATE attendance SET check_out_at = ? WHERE staff_id = ? AND date = ? AND check_out_at IS NULL').bind(at, st.id, row.date).run();
-    return c.json({ action: 'out', at, name: st.name });
+    return { action: 'out' as const, at, name: st.name };
   };
   if (!cur) {
     // Came on duty last evening and leaves after midnight: this tap closes that shift.
     if (night && want !== 'in' && Date.now() - Date.parse(night.check_in_at) < MAX_SHIFT_MS) return checkOut(night);
     if (want === 'out') throw new ApiError(409, 'not_in', 'You have not checked in today.');
     const r = await db.prepare("INSERT OR IGNORE INTO attendance (org_id, staff_id, date, check_in_at, method, status) VALUES (?, ?, ?, ?, 'kiosk', 'present')").bind(orgId, st.id, today, at).run();
-    if (!r.meta.changes) throw new ApiError(409, 'just_in', 'You checked in a moment ago. You are in.');
-    return c.json({ action: 'in', at, name: st.name });
+    if (!r.meta.changes) throw new ApiError(409, 'just_in', `${who} checked in a moment ago.`);
+    return { action: 'in' as const, at, name: st.name };
   }
   if (cur.status === 'leave' || cur.status === 'absent') {
     // HR marked them away, but here they are.
-    await db.prepare("UPDATE attendance SET status = 'present', check_in_at = ?, check_out_at = NULL, method = 'kiosk' WHERE staff_id = ? AND date = ?").bind(at, st.id, today).run();
-    return c.json({ action: 'in', at, name: st.name });
+    await db.prepare("UPDATE attendance SET status = 'present', check_in_at = ?, check_out_at = NULL, method = 'kiosk', break_minutes = 0 WHERE staff_id = ? AND date = ?").bind(at, st.id, today).run();
+    return { action: 'in' as const, at, name: st.name };
   }
-  if (cur.check_out_at) throw new ApiError(409, 'done_today', 'You already checked out today. Ask HR if this is a mistake.');
+  if (cur.check_out_at) {
+    if (!scan && want !== 'in') throw new ApiError(409, 'done_today', 'You already checked out today. Ask HR if this is a mistake.');
+    const gap = Math.round((Date.now() - Date.parse(cur.check_out_at)) / 60_000);
+    if (scan && gap < 5) throw new ApiError(409, 'just_out', `${who} checked out a moment ago.`);
+    const r = await db.prepare('UPDATE attendance SET check_out_at = NULL, break_minutes = break_minutes + ? WHERE staff_id = ? AND date = ? AND check_out_at = ?').bind(Math.max(0, gap), st.id, today, cur.check_out_at).run();
+    if (!r.meta.changes) throw new ApiError(409, 'just_in', `${who} checked in a moment ago.`);
+    return { action: 'in' as const, at, name: st.name, back: true };
+  }
   return checkOut(cur);
-});
+}
 
 /** One day's register: every active person with their status (missing = not marked yet). */
 hr.get('/attendance', manage, async (c) => {
   const date = dayParam(c.req.query('date'), todayIST());
   // Someone who left the job still appears on the days they worked.
-  const rows = await all(c.env.DB, `SELECT st.id AS staffId, st.name, st.title, a.status, a.method, a.note,
+  const rows = await all<Record<string, unknown> & { checkInAt: string | null; shiftStart: string | null }>(c.env.DB, `SELECT st.id AS staffId, st.name, st.title, a.status, a.method, a.note, a.break_minutes AS breakMinutes,
+      (SELECT MIN(sh.start_time) FROM shifts sh WHERE sh.staff_id = st.id AND sh.date = ?) AS shiftStart,
       CASE WHEN a.status IN ('present', 'half_day') THEN a.check_in_at END AS checkInAt, CASE WHEN a.status IN ('present', 'half_day') THEN a.check_out_at END AS checkOutAt,
       (SELECT l.kind FROM leave_requests l WHERE l.staff_id = st.id AND l.status = 'approved' AND ? BETWEEN l.from_date AND l.to_date LIMIT 1) AS onLeave
-    FROM staff st LEFT JOIN attendance a ON a.staff_id = st.id AND a.date = ? WHERE st.org_id = ? AND (st.active = 1 OR a.status IS NOT NULL) ORDER BY st.name`, date, date, c.get('orgId'));
-  return c.json({ date, register: rows });
+    FROM staff st LEFT JOIN attendance a ON a.staff_id = st.id AND a.date = ? WHERE st.org_id = ? AND (st.active = 1 OR a.status IS NOT NULL) ORDER BY st.name`, date, date, date, c.get('orgId'));
+  return c.json({ date, register: rows.map((r) => ({ ...r, lateMinutes: r.checkInAt ? lateMinutes(r.checkInAt, r.shiftStart) : 0 })) });
 });
 
 /** Manual mark by HR (present / half day / leave / absent), with times when a check-in or check-out was missed. Keeps kiosk times otherwise. */
@@ -221,8 +288,8 @@ hr.get('/payroll', manage, async (c) => {
 });
 
 export const payrollTable = (rows: Awaited<ReturnType<typeof payrollFor>>['rows']): (string | number)[][] => [
-  ['Name', 'Role', 'Pay type', 'Rate (Rs)', 'Present', 'Half days', 'Leave', 'Paid days', 'Hours', 'No check-out', 'Pay (Rs)', 'Advance (Rs)', 'To pay (Rs)', 'Advance left over (Rs)'],
-  ...rows.map((r) => [r.name, r.title, r.payType, r.ratePaise / 100, r.present, r.halfDays, r.leave, r.paidDays, r.hours, r.missingOut, r.payPaise / 100, r.advancePaise / 100, r.netPaise / 100, r.carryPaise / 100]),
+  ['Name', 'Role', 'Pay type', 'Rate (Rs)', 'Present', 'Half days', 'Leave', 'Paid days', 'Hours', 'Late days', 'Extra hours', 'No check-out', 'Pay (Rs)', 'Advance (Rs)', 'To pay (Rs)', 'Advance left over (Rs)'],
+  ...rows.map((r) => [r.name, r.title, r.payType, r.ratePaise / 100, r.present, r.halfDays, r.leave, r.paidDays, r.hours, r.lateDays, r.extraHours, r.missingOut, r.payPaise / 100, r.advancePaise / 100, r.netPaise / 100, r.carryPaise / 100]),
 ];
 
 /** The one place pay is worked out: the payroll page, its CSV and the Excel export all use it. */
@@ -230,12 +297,22 @@ export async function payrollFor(db: D1Database, orgId: string, month: string) {
   const { from, to } = monthRange(month);
   const org = await first<{ work_days: number }>(db, 'SELECT work_days FROM orgs WHERE id = ?', orgId);
   const staff = await all<{ id: string; name: string; title: string; pay_type: PayType; rate_paise: number; active: number }>(db, 'SELECT id, name, title, pay_type, rate_paise, active FROM staff WHERE org_id = ? ORDER BY name', orgId);
-  const att = await all<{ staff_id: string; date: string; check_in_at: string; check_out_at: string | null; status: AttendanceDay['status'] }>(db, 'SELECT staff_id, date, check_in_at, check_out_at, status FROM attendance WHERE org_id = ? AND date BETWEEN ? AND ?', orgId, from, to);
+  const att = await all<{ staff_id: string; date: string; check_in_at: string; check_out_at: string | null; break_minutes: number; status: AttendanceDay['status'] }>(db, 'SELECT staff_id, date, check_in_at, check_out_at, break_minutes, status FROM attendance WHERE org_id = ? AND date BETWEEN ? AND ?', orgId, from, to);
   const leaves = await all<{ staff_id: string; from_date: string; to_date: string; kind: string }>(db, "SELECT staff_id, from_date, to_date, kind FROM leave_requests WHERE org_id = ? AND status = 'approved' AND from_date <= ? AND to_date >= ?", orgId, to, from);
+  const plan = await all<{ staff_id: string; date: string; start_time: string; end_time: string }>(db, 'SELECT staff_id, date, start_time, end_time FROM shifts WHERE org_id = ? AND date BETWEEN ? AND ? ORDER BY start_time', orgId, from, to);
   const adv = await all<{ staff_id: string; total: number }>(db, "SELECT staff_id, SUM(amount_paise) AS total FROM salary_advances WHERE org_id = ? AND deduct_month = ? AND status = 'approved' GROUP BY staff_id", orgId, month);
   const rows = staff
     .map((s) => {
-      const days: AttendanceDay[] = att.filter((a) => a.staff_id === s.id).map((a) => ({ date: a.date, checkInAt: a.check_in_at, checkOutAt: a.check_out_at ?? undefined, status: a.status }));
+      const days: AttendanceDay[] = att.filter((a) => a.staff_id === s.id).map((a) => ({ date: a.date, checkInAt: a.check_in_at, checkOutAt: a.check_out_at ?? undefined, breakMinutes: a.break_minutes, status: a.status }));
+      // Late days and hours beyond the planned shift are shown, never taken from or added to pay by themselves: that is the owner's call.
+      let lateDays = 0;
+      let extra = 0;
+      for (const d of days) {
+        const mine = plan.filter((x) => x.staff_id === s.id && x.date === d.date);
+        if (!mine.length || (d.status !== 'present' && d.status !== 'half_day')) continue;
+        if (lateMinutes(d.checkInAt, mine[0]!.start_time)) lateDays++;
+        extra += Math.max(0, hoursWorked(d) - mine.reduce((h, x) => h + shiftHours(x.start_time, x.end_time), 0));
+      }
       // Approved leave reaches payroll by itself. If the person worked that day after all, the work counts, not the leave.
       for (const l of leaves.filter((x) => x.staff_id === s.id)) {
         for (let d = l.from_date > from ? l.from_date : from; d <= l.to_date && d <= to; d = addDays(d, 1)) {
@@ -248,7 +325,7 @@ export async function payrollFor(db: D1Database, orgId: string, month: string) {
       const pay = payFor({ payType: s.pay_type, ratePaise: s.rate_paise, days, workDays: org?.work_days ?? 26 });
       const advancePaise = adv.find((a) => a.staff_id === s.id)?.total ?? 0;
       // Gross pay stays in `payPaise`; the advance comes off what is handed over this month.
-      return { staffId: s.id, name: s.name, title: s.title, payType: s.pay_type, ratePaise: s.rate_paise, ...pay, active: s.active === 1, advancePaise, netPaise: Math.max(0, pay.payPaise - advancePaise), carryPaise: Math.max(0, advancePaise - pay.payPaise) };
+      return { staffId: s.id, name: s.name, title: s.title, payType: s.pay_type, ratePaise: s.rate_paise, ...pay, lateDays, extraHours: Math.round(extra * 10) / 10, active: s.active === 1, advancePaise, netPaise: Math.max(0, pay.payPaise - advancePaise), carryPaise: Math.max(0, advancePaise - pay.payPaise) };
     })
     .filter((r) => r.present + r.halfDays + r.leave > 0 || r.advancePaise > 0 || (r.active && r.payType === 'monthly'));
   const totalPaise = rows.reduce((s, r) => s + r.payPaise, 0);
