@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { STOCK_OUTLETS, TransferInput, addDays, todayIST, type OutletType } from '@atithi/shared';
 import type { AppEnv } from '../env';
-import { all, audit, first, newId, nowIso } from '../lib/db';
+import { IN_LIST, all, audit, first, list, newId, nowIso } from '../lib/db';
 import { ApiError, notFound, parse } from '../lib/errors';
 import { requireOrg, requirePerm } from '../middleware/auth';
 
@@ -28,8 +28,8 @@ async function checkLocation(db: D1Database, orgId: string, loc: string | null) 
 
 /** On-hand per item at one place. */
 async function onHandAt(db: D1Database, orgId: string, loc: string | null, itemIds?: string[]) {
-  const filter = itemIds?.length ? ` AND item_id IN (${itemIds.map(() => '?').join(',')})` : '';
-  const rows = await all<{ item_id: string; q: number }>(db, `SELECT item_id, SUM(qty) AS q FROM stock_moves WHERE org_id = ? AND location_id IS ?${filter} GROUP BY item_id`, orgId, loc, ...(itemIds ?? []));
+  const filter = itemIds?.length ? ` AND item_id IN ${IN_LIST}` : '';
+  const rows = await all<{ item_id: string; q: number }>(db, `SELECT item_id, SUM(qty) AS q FROM stock_moves WHERE org_id = ? AND location_id IS ?${filter} GROUP BY item_id`, orgId, loc, ...(itemIds?.length ? [list(itemIds)] : []));
   return new Map(rows.map((r) => [r.item_id, round3(r.q)]));
 }
 
@@ -72,7 +72,7 @@ stock.post('/transfers', manage, async (c) => {
   const orgId = c.get('orgId');
   const [from, to] = await Promise.all([checkLocation(db, orgId, t.from), checkLocation(db, orgId, t.to)]);
   const ids = [...new Set(t.lines.map((l) => l.itemId))];
-  const known = await all<{ id: string; name: string }>(db, `SELECT id, name FROM items WHERE org_id = ? AND id IN (${ids.map(() => '?').join(',')})`, orgId, ...ids);
+  const known = await all<{ id: string; name: string }>(db, `SELECT id, name FROM items WHERE org_id = ? AND id IN ${IN_LIST}`, orgId, list(ids));
   if (known.length !== ids.length) throw notFound('Item');
   const have = await onHandAt(db, orgId, t.from, ids);
   const need = new Map<string, number>();
@@ -113,7 +113,10 @@ stock.post('/at/:loc/use', manage, async (c) => {
   const orgId = c.get('orgId');
   const place = await checkLocation(db, orgId, loc);
   const have = await onHandAt(db, orgId, loc, b.lines.map((l) => l.itemId));
-  for (const l of b.lines) if ((have.get(l.itemId) ?? 0) < l.qty) throw new ApiError(409, 'not_enough_stock', `Not enough stock in ${place.name}.`, { itemId: l.itemId, onHand: have.get(l.itemId) ?? 0 });
+  // The same item twice on one list counts together.
+  const need = new Map<string, number>();
+  for (const l of b.lines) need.set(l.itemId, round3((need.get(l.itemId) ?? 0) + l.qty));
+  for (const l of b.lines) if ((have.get(l.itemId) ?? 0) < need.get(l.itemId)!) throw new ApiError(409, 'not_enough_stock', `Not enough stock in ${place.name}.`, { itemId: l.itemId, onHand: have.get(l.itemId) ?? 0 });
   const at = nowIso();
   await db.batch([
     ...b.lines.map((l) => db.prepare('INSERT INTO stock_moves (id, org_id, item_id, type, qty, reason, note, by_uid, created_at, location_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(newId('mv'), orgId, l.itemId, b.type, -l.qty, b.reason ?? null, b.note, c.get('caller').uid, at, loc)),
@@ -129,6 +132,9 @@ stock.post('/at/:loc/count', manage, async (c) => {
   const db = c.env.DB;
   const orgId = c.get('orgId');
   const place = await checkLocation(db, orgId, loc);
+  const ids = [...new Set(b.counts.map((x) => x.itemId))];
+  if (ids.length !== b.counts.length) throw new ApiError(400, 'invalid', 'An item is in this count twice.');
+  if ((await all(db, `SELECT id FROM items WHERE org_id = ? AND id IN ${IN_LIST}`, orgId, list(ids))).length !== ids.length) throw notFound('Item');
   const have = await onHandAt(db, orgId, loc);
   const diffs = b.counts.map((x) => ({ itemId: x.itemId, diff: round3(x.counted - (have.get(x.itemId) ?? 0)) })).filter((d) => d.diff !== 0);
   if (diffs.length) {
