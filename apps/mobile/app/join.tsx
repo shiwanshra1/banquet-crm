@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { DEPARTMENTS, ROLE_LABEL, ROLES, type Role } from '@atithi/shared';
 import { AppText, Badge, BigButton, Card, ChipPicker, ListRow, Screen, Segmented, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -14,6 +14,7 @@ interface MyReq { id: string; orgId: string; orgName: string; role: Role; status
 
 /** Join a property: with its property code (owner approves) or a one-time invite code. */
 export default function Join() {
+  useTheme();
   const params = useLocalSearchParams<{ code?: string }>();
   const [mode, setMode] = useState<'property' | 'invite'>('property');
   const [code, setCode] = useState((params.code ?? '').toUpperCase());
@@ -53,20 +54,20 @@ export default function Join() {
   return (
     <Screen title="Join a property" footer={<BigButton icon="account-plus-outline" label={mode === 'property' ? 'Ask to join' : 'Join'} onPress={mode === 'property' ? request : invite} loading={busy} />}>
       {approved ? (
-        <Card green title={`You're in: ${approved.orgName}`}>
+        <Card quiet title={`You're in: ${approved.orgName}`}>
           <BigButton variant="success" icon="arrow-right" label="Open" onPress={() => void enter(approved.orgId)} />
         </Card>
       ) : null}
       {pending.length ? (
         <Card tag="Waiting" title="Your requests">
           {pending.map((r) => (
-            <ListRow key={r.id} icon="clock-outline" iconBg={pastel.sun} iconColor={pastel.amber} title={r.orgName} subtitle={`${ROLE_LABEL[r.role]} · sent ${ago(r.createdAt)} · the owner will approve`} right={<Badge tone="sun" label="Pending" />} onPress={() => void cancel(r.id)} />
+            <ListRow key={r.id} icon="clock-outline" iconBg={color.warningSoft} iconColor={color.warning} title={r.orgName} subtitle={`${ROLE_LABEL[r.role]} · sent ${ago(r.createdAt)} · the owner will approve`} right={<Badge tone="sun" label="Pending" />} onPress={() => void cancel(r.id)} />
           ))}
           <AppText variant="caption" tone="muted">Pull down to check again. Tap a request to cancel it.</AppText>
         </Card>
       ) : null}
       <Segmented options={[{ value: 'property', label: 'Property code' }, { value: 'invite', label: 'Invite code' }]} value={mode} onChange={setMode} />
-      <Card green>
+      <Card quiet>
         <AppText tone="muted">
           {mode === 'property' ? 'Ask the owner or manager for the property code (or scan their QR). They approve you, then you can start.' : 'Have a one-time invite code from your manager? It lets you in straight away.'}
         </AppText>
