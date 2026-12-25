@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { AppText, Card, Divider, Icon, Screen, SlideToConfirm, SwitchRow } from '@/components';
-import { color } from '@/theme';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useAuth } from '@/lib/auth';
@@ -18,6 +18,7 @@ const COLLECT = [
 
 /** DPDP / GDPR consent right after sign-in: what we keep and why, optional toggles, rights. */
 export default function Consent() {
+  useTheme();
   const { reload } = useSession();
   const { signOut } = useAuth();
   const [marketing, setMarketing] = useState(false);
@@ -37,7 +38,7 @@ export default function Consent() {
         {COLLECT.map((c, i) => (
           <View key={c.title}>
             {i ? <Divider /> : null}
-            <View className="flex-row gap-3 py-3">
+            <View className="flex-row gap-2 py-2">
               <Icon name={c.icon} size={24} color={color.primary} />
               <View className="flex-1">
                 <AppText weight="bold">{c.title}</AppText>
@@ -54,9 +55,9 @@ export default function Consent() {
         <Divider />
         <SwitchRow title="Anonymous usage stats" subtitle="Which screens are used, never client names or amounts." value={analytics} onChange={setAnalytics} />
       </Card>
-      <Card tag="03 · Your rights" green>
+      <Card tag="03 · Your rights" quiet>
         <AppText variant="caption" tone="muted">
-          Download all your data or delete your account from More → Privacy. Data is stored in Cloudflare (India-friendly, encrypted) and is never sold. Sign-in is by Google (Firebase).
+          Download all your data or delete your account from Menu, Privacy & my data. Data is stored in Cloudflare (India-friendly, encrypted) and is never sold. Sign-in is by Google (Firebase).
         </AppText>
       </Card>
       <AppText variant="caption" tone="primary" weight="bold" className="text-center" onPress={() => void signOut()}>
