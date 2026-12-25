@@ -35,12 +35,12 @@ reports.get('/', async (c) => {
   const [bookings, payments, cafe, stays, slots, spaces, moves, leads] = await Promise.all([
     all<{ date: string; status: string; guests: number; plate_paise: number; rent_paise: number; addons_json: string; gst_percent: number; event_type: string }>(db, "SELECT date, status, guests, plate_paise, rent_paise, addons_json, gst_percent, event_type FROM bookings WHERE org_id = ? AND date >= ? AND status IN ('confirmed', 'completed')", orgId, from),
     all<{ m: string; v: number }>(db, 'SELECT substr(paid_on, 1, 7) AS m, SUM(amount_paise) AS v FROM payments WHERE org_id = ? AND paid_on >= ? GROUP BY m', orgId, from),
-    all<{ m: string; v: number; n: number }>(db, `SELECT substr(o.closed_at, 1, 7) AS m, SUM((SELECT COALESCE(SUM(l.qty * l.price_paise), 0) FROM order_lines l WHERE l.order_id = o.id) - o.discount_paise) AS v, COUNT(*) AS n FROM orders o WHERE o.org_id = ? AND o.status = 'paid' AND o.closed_at >= ? GROUP BY m`, orgId, from),
+    all<{ m: string; v: number; n: number }>(db, `SELECT substr(datetime(o.closed_at, '+330 minutes'), 1, 7) AS m, SUM((SELECT COALESCE(SUM(l.qty * l.price_paise), 0) FROM order_lines l WHERE l.order_id = o.id) - o.discount_paise) AS v, COUNT(*) AS n FROM orders o WHERE o.org_id = ? AND o.status = 'paid' AND o.closed_at >= ? GROUP BY m`, orgId, from),
     all<{ m: string; v: number; n: number }>(db, "SELECT substr(n.night, 1, 7) AS m, SUM(s.rate_paise) AS v, COUNT(*) AS n FROM room_nights n JOIN stays s ON s.id = n.stay_id WHERE n.org_id = ? AND n.night >= ? AND s.status != 'cancelled' GROUP BY m", orgId, from),
     all<{ m: string; n: number }>(db, 'SELECT substr(date, 1, 7) AS m, COUNT(*) AS n FROM booking_slots WHERE org_id = ? AND date >= ? GROUP BY m', orgId, from),
     first<{ n: number }>(db, 'SELECT COUNT(*) AS n FROM spaces WHERE org_id = ? AND active = 1', orgId),
     all<{ m: string; type: string; v: number }>(db, "SELECT substr(m.created_at, 1, 7) AS m, m.type, SUM(-m.qty * i.cost_paise) AS v FROM stock_moves m JOIN items i ON i.id = m.item_id WHERE m.org_id = ? AND m.created_at >= ? AND m.type IN ('issue', 'wastage') GROUP BY 1, 2", orgId, from),
-    all<{ source: string; stage: string; n: number; resp: number | null }>(db, 'SELECT source, stage, COUNT(*) AS n, AVG(first_response_minutes) AS resp FROM leads WHERE org_id = ? AND created_at >= ? GROUP BY source, stage', orgId, from),
+    all<{ source: string; stage: string; n: number; resp: number | null; answered: number }>(db, 'SELECT source, stage, COUNT(*) AS n, SUM(first_response_minutes) AS resp, COUNT(first_response_minutes) AS answered FROM leads WHERE org_id = ? AND created_at >= ? GROUP BY source, stage', orgId, from),
   ]);
   const roomNightsAvailable = (await first<{ n: number }>(db, 'SELECT COUNT(*) AS n FROM rooms WHERE org_id = ? AND active = 1', orgId))?.n ?? 0;
   const byM = <T extends { m: string }>(rows: T[], m: string) => rows.find((r) => r.m === m);
@@ -77,12 +77,18 @@ reports.get('/', async (c) => {
   });
 
   const sources: Record<string, { leads: number; won: number; lost: number; avgResponseMin: number | null }> = {};
+  const waits: Record<string, { min: number; n: number }> = {};
   for (const l of leads) {
     const s = (sources[l.source] ??= { leads: 0, won: 0, lost: 0, avgResponseMin: null });
     s.leads += l.n;
     if (l.stage === 'won') s.won += l.n;
     if (l.stage === 'lost') s.lost += l.n;
-    if (typeof l.resp === 'number') s.avgResponseMin = Math.round(typeof s.avgResponseMin === 'number' ? (s.avgResponseMin + l.resp) / 2 : l.resp);
+    if (l.resp !== null) {
+      const w = (waits[l.source] ??= { min: 0, n: 0 });
+      w.min += l.resp;
+      w.n += l.answered;
+      s.avgResponseMin = Math.round(w.min / w.n);
+    }
   }
   const bySource = Object.entries(sources)
     .map(([source, s]) => ({ source, ...s, conversionPct: s.won + s.lost ? Math.round((s.won / (s.won + s.lost)) * 1000) / 10 : null }))
