@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, ApiFail, currentOrg } from './api';
 
@@ -8,6 +9,9 @@ import { api, ApiFail, currentOrg } from './api';
  */
 const memory = new Map<string, unknown>();
 const listeners = new Map<string, Set<() => void>>();
+/** When each copy was fetched; coming back to the app refreshes anything older than a minute. */
+const fetchedAt = new Map<string, number>();
+const STALE_MS = 60_000;
 const keyOf = (path: string) => `${currentOrg() ?? '-'}|${path}`;
 
 export function invalidate(...prefixes: string[]) {
@@ -19,16 +23,27 @@ export function invalidate(...prefixes: string[]) {
 
 export function clearCache() {
   memory.clear();
+  fetchedAt.clear();
   void AsyncStorage.getAllKeys().then((ks) => AsyncStorage.multiRemove(ks.filter((k) => k.startsWith('cache:'))));
 }
 
+AppState.addEventListener('change', (state) => {
+  if (state !== 'active') return;
+  for (const [key, set] of listeners) if (Date.now() - (fetchedAt.get(key) ?? 0) > STALE_MS) set.forEach((fn) => fn());
+});
+
+/**
+ * Loads one address of the API. The copy saved on the phone is shown first, then replaced by the fresh one,
+ * so a page opens at once even on slow internet, and still opens with none.
+ */
 export function useApi<T>(path: string | null) {
   const key = path ? keyOf(path) : null;
-  const [data, setData] = useState<T | undefined>(() => (key ? (memory.get(key) as T | undefined) : undefined));
+  // `key` travels with the data, so a page never shows the last property's or last filter's rows under a new heading.
+  const [state, setState] = useState<{ key: string | null; data?: T }>(() => ({ key, data: key ? (memory.get(key) as T | undefined) : undefined }));
   const [error, setError] = useState<ApiFail | null>(null);
-  const [loading, setLoading] = useState(!data && !!path);
+  const [loading, setLoading] = useState(!!key && !memory.has(key));
   const [refreshing, setRefreshing] = useState(false);
-  const alive = useRef(true);
+  const live = useRef<string | null>(null);
 
   const load = useCallback(
     async (pull = false) => {
@@ -37,20 +52,16 @@ export function useApi<T>(path: string | null) {
       try {
         const d = await api.get<T>(path);
         memory.set(key, d);
+        fetchedAt.set(key, Date.now());
         void AsyncStorage.setItem(`cache:${key}`, JSON.stringify(d)).catch(() => undefined);
-        if (alive.current) {
-          setData(d);
+        if (live.current === key) {
+          setState({ key, data: d });
           setError(null);
         }
       } catch (e) {
-        if (!alive.current) return;
-        setError(e instanceof ApiFail ? e : new ApiFail(0, 'error', 'Something went wrong.'));
-        if (!memory.has(key)) {
-          const saved = await AsyncStorage.getItem(`cache:${key}`).catch(() => null);
-          if (saved && alive.current) setData(JSON.parse(saved) as T);
-        }
+        if (live.current === key) setError(e instanceof ApiFail ? e : new ApiFail(0, 'error', 'Something went wrong.'));
       } finally {
-        if (alive.current) {
+        if (live.current === key) {
           setLoading(false);
           setRefreshing(false);
         }
@@ -60,20 +71,33 @@ export function useApi<T>(path: string | null) {
   );
 
   useEffect(() => {
-    alive.current = true;
-    if (!key) return;
-    setData(memory.get(key) as T | undefined);
-    setLoading(!memory.has(key));
+    live.current = key;
+    setError(null);
+    if (!key) {
+      setState({ key: null });
+      setLoading(false);
+      return;
+    }
+    if (memory.has(key)) setState({ key, data: memory.get(key) as T });
+    else {
+      setLoading(true);
+      void AsyncStorage.getItem(`cache:${key}`)
+        .then((saved) => {
+          if (saved && live.current === key && !memory.has(key)) setState({ key, data: JSON.parse(saved) as T });
+        })
+        .catch(() => undefined);
+    }
     void load();
     const fn = () => void load();
     const set = listeners.get(key) ?? new Set();
     set.add(fn);
     listeners.set(key, set);
     return () => {
-      alive.current = false;
+      live.current = null;
       set.delete(fn);
+      if (!set.size) listeners.delete(key);
     };
   }, [key, load]);
 
-  return { data, error, loading, refreshing, refresh: () => load(true) };
+  return { data: state.key === key ? state.data : undefined, error, loading, refreshing, refresh: () => void load(true) };
 }
