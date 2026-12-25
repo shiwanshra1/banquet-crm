@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { addDays, todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, DateField, Divider, ErrorBanner, Icon, KeyValue, ListRow, Loading, Screen, SlideToConfirm, StatTile, SwitchRow, TextField } from '@/components';
-import { pastel } from '@/theme';
+import { AppText, Badge, BigButton, Card, DateField, Divider, Icon, KeyValue, ListRow, Pending, Screen, SlideToConfirm, StatTile, SwitchRow, TextField } from '@/components';
+import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { dateLabel, formatINR, rupeesToPaise } from '@/lib/format';
@@ -14,6 +14,7 @@ interface Close { summary: DaySummary; closed: { by: string; at: string; cashCou
 
 /** End of day: room numbers, outlet sales, cash expected vs counted, guests not arrived / not checked out. */
 export default function NightAudit() {
+  useTheme();
   const [date, setDate] = useState<IsoDate>(addDays(todayIST(), new Date(Date.now() + 330 * 60_000).getUTCHours() < 6 ? -1 : 0));
   const { data, error, refresh, refreshing } = useApi<Close>(`/v1/hotel/day-close?date=${date}`);
   const [cash, setCash] = useState('');
@@ -24,22 +25,22 @@ export default function NightAudit() {
     const r = await run(() => api.post(`/v1/hotel/day-close?date=${date}`, { cashCountedPaise: rupeesToPaise(cash), note, markNoShows: noShows }), 'Day closed');
     if (r) invalidate('/v1/hotel/day-close', '/v1/command', '/v1/rooms');
   };
-  if (!data) return <Screen title="Night audit">{error ? <ErrorBanner error={error} onRetry={refresh} /> : <Loading />}</Screen>;
+  if (!data) return <Screen title="Close the day"><Pending error={error} onRetry={refresh} shape={['stats', 'list', 'form']} /></Screen>;
   const s = data.summary;
   const counted = rupeesToPaise(cash);
   const diff = counted !== undefined ? counted - s.cashExpectedPaise : undefined;
   return (
-    <Screen title="Night audit" subtitle={`Close ${dateLabel(date)}`} onRefresh={refresh} refreshing={refreshing}
+    <Screen title="Close the day" subtitle={`Close ${dateLabel(date)}`} onRefresh={refresh} refreshing={refreshing}
       footer={!data.closed ? <SlideToConfirm label="Slide to close the day" onConfirm={close} /> : undefined}
     >
       <DateField label="Day" value={date} onChange={setDate} allowPast />
       {data.closed ? (
-        <Card green title="This day is closed">
+        <Card quiet title="This day is closed">
           <AppText variant="caption" tone="muted">By {data.closed.by || 'someone'} at {hhmm(data.closed.at)}{data.closed.cashCountedPaise !== undefined ? ` · cash counted ${formatINR(data.closed.cashCountedPaise)}` : ''}</AppText>
           {data.closed.note ? <AppText className="mt-1">{data.closed.note}</AppText> : null}
         </Card>
       ) : null}
-      <View className="flex-row gap-3">
+      <View className="flex-row gap-2">
         <StatTile icon="bed" label="Occupancy" value={`${s.rooms.occupancyPct}%`} sub={`${s.rooms.sold} of ${s.rooms.available} rooms`} />
         <StatTile icon="cash" tone="green" label="Room revenue" value={formatINR(s.rooms.revenuePaise)} sub={`ADR ${formatINR(s.rooms.adrPaise)} · RevPAR ${formatINR(s.rooms.revparPaise)}`} />
       </View>
@@ -58,8 +59,8 @@ export default function NightAudit() {
         <Card tag="Count the cash">
           <TextField label="Cash counted" prefix="₹" value={cash} onChangeText={setCash} keyboardType="decimal-pad" />
           {diff !== undefined ? (
-            <View className={`mt-2 flex-row items-center gap-2 rounded-tile px-3 py-2 ${diff === 0 ? 'bg-success-soft' : 'bg-danger-soft'}`}>
-              <Icon name={diff === 0 ? 'check-circle-outline' : 'alert-circle-outline'} size={20} color={diff === 0 ? pastel.leafText : pastel.danger} />
+            <View className={`mt-2 flex-row items-center gap-2 rounded-tile px-4 py-2 ${diff === 0 ? 'bg-success-soft' : 'bg-danger-soft'}`}>
+              <Icon name={diff === 0 ? 'check-circle-outline' : 'alert-circle-outline'} size={20} color={diff === 0 ? color.success : color.danger} />
               <AppText variant="caption" weight="medium">{diff === 0 ? 'Matches exactly' : diff > 0 ? `${formatINR(diff)} extra` : `${formatINR(-diff)} short`}</AppText>
             </View>
           ) : null}
@@ -68,8 +69,8 @@ export default function NightAudit() {
       ) : null}
       {s.pending.notArrived.length || s.pending.notCheckedOut.length ? (
         <Card tag="Loose ends">
-          {s.pending.notArrived.map((g) => <ListRow key={g.id} icon="account-clock-outline" iconBg={pastel.sun} iconColor={pastel.amber} title={`${g.room} · ${g.guestName}`} subtitle="Did not arrive" right={<Badge tone="sun" label="No-show?" />} />)}
-          {s.pending.notCheckedOut.map((g) => <ListRow key={g.id} icon="logout-variant" iconBg={pastel.peach} iconColor={pastel.amber} title={`${g.room} · ${g.guestName}`} subtitle="Was due to leave today" />)}
+          {s.pending.notArrived.map((g) => <ListRow key={g.id} icon="account-clock-outline" iconBg={color.warningSoft} iconColor={color.warning} title={`${g.room} · ${g.guestName}`} subtitle="Did not arrive" right={<Badge tone="sun" label="No-show?" />} />)}
+          {s.pending.notCheckedOut.map((g) => <ListRow key={g.id} icon="logout-variant" iconBg={color.warningSoft} iconColor={color.warning} title={`${g.room} · ${g.guestName}`} subtitle="Was due to leave today" />)}
           {!data.closed && s.pending.notArrived.length ? <SwitchRow title="Mark guests who did not come as no-show" subtitle="Frees their rooms for tonight" value={noShows} onChange={setNoShows} /> : null}
         </Card>
       ) : null}
