@@ -29,18 +29,26 @@ export default function Rooms() {
   const [add, setAdd] = useState<{ roomId?: string; guestName: string; guestPhone: string; checkIn: IsoDate; checkOut: IsoDate; rate: string } | null>(null);
   const [open, setOpen] = useState<StayOut | null>(null);
   const [newRooms, setNewRooms] = useState<{ numbers: string; type: string; rate: string } | null>(null);
+  const digits = (add?.guestPhone ?? '').replace(/\D/g, '').slice(-10);
+  const { data: past } = useApi<{ guest: { name: string; visits: number; lastOn: string; lastRoom: string; owingPaise: number; hasId: boolean } | null }>(/^[6-9]\d{9}$/.test(digits) ? `/v1/rooms/stays/guest?phone=${digits}` : null);
   const [clash, setClash] = useState<string>();
   const [change, setChange] = useState<{ stay: StayOut; roomId: string; checkIn: IsoDate; checkOut: IsoDate; rate: string } | null>(null);
   useAddParam(() => setAdd({ guestName: '', guestPhone: '', checkIn: today, checkOut: addDays(today, 1), rate: '' }));
   const after = () => invalidate('/v1/rooms', '/v1/reports', '/v1/hotel', '/v1/command', '/v1/dashboard');
 
-  const reserve = async () => {
+  const reserve = async (hereNow = false) => {
     if (!add?.roomId) return;
     setClash(undefined);
     try {
-      await api.post('/v1/rooms/stays', { roomId: add.roomId, guestName: add.guestName, guestPhone: add.guestPhone.replace(/\D/g, '').slice(-10), checkIn: add.checkIn, checkOut: add.checkOut, ratePaise: rupeesToPaise(add.rate) });
+      const made = await api.post<{ id: string }>('/v1/rooms/stays', { roomId: add.roomId, guestName: add.guestName, guestPhone: add.guestPhone.replace(/\D/g, '').slice(-10), checkIn: add.checkIn, checkOut: add.checkOut, ratePaise: rupeesToPaise(add.rate) });
       after();
       setAdd(null);
+      if (hereNow) {
+        // The bill page has the ID form, which is what a walk-in needs next.
+        await run(() => api.post(`/v1/rooms/stays/${made.id}/in`), 'Checked in');
+        after();
+        router.push(`/folio/${made.id}` as never);
+      }
     } catch (e) {
       if (e instanceof ApiFail && e.code === 'room_taken') {
         const c = e.details?.conflict as { guest_name?: string; check_in?: string; check_out?: string } | undefined;
@@ -155,15 +163,23 @@ export default function Rooms() {
         {add ? (
           <>
             <ChipPicker label="Room" icon="bed-outline" options={rooms.map((r) => ({ value: r.id, label: `${r.number} · ${r.type}` }))} value={add.roomId} onChange={(v) => setAdd({ ...add, roomId: v, rate: add.rate || paiseToInput(rooms.find((r) => r.id === v)?.ratePaise) })} scroll />
-            <TextField label="Guest name" value={add.guestName} onChangeText={(v) => setAdd({ ...add, guestName: v })} error={fields.guestName} />
             <TextField label="Mobile" prefix="+91" value={add.guestPhone} onChangeText={(v) => setAdd({ ...add, guestPhone: v })} keyboardType="phone-pad" error={fields.guestPhone} />
+            {past?.guest ? (
+              <PressScale onPress={() => setAdd({ ...add, guestName: past.guest!.name })} accessibilityRole="button" className="rounded-tile bg-primary-soft p-4" testID="past-guest">
+                <AppText weight="bold">{past.guest.name}</AppText>
+                <AppText variant="caption" tone="muted">Stayed {past.guest.visits} times · Room {past.guest.lastRoom} · {dateLabel(past.guest.lastOn as IsoDate)}</AppText>
+                {past.guest.owingPaise > 0 ? <AppText variant="caption" tone="danger">Left owing {formatINR(past.guest.owingPaise)}</AppText> : null}
+              </PressScale>
+            ) : null}
+            <TextField label="Guest name" value={add.guestName} onChangeText={(v) => setAdd({ ...add, guestName: v })} error={fields.guestName} />
             <View className="flex-row gap-2">
               <View className="flex-1"><DateField label="Check in" value={add.checkIn} onChange={(d) => setAdd({ ...add, checkIn: d, checkOut: add.checkOut <= d ? addDays(d, 1) : add.checkOut })} /></View>
               <View className="flex-1"><DateField label="Check out" value={add.checkOut} onChange={(d) => setAdd({ ...add, checkOut: d })} error={fields.checkOut} /></View>
             </View>
             <TextField label="Rate per night" prefix="₹" value={add.rate} onChangeText={(v) => setAdd({ ...add, rate: v })} keyboardType="decimal-pad" />
             {clash ? <AppText tone="danger">{clash}</AppText> : null}
-            <BigButton icon="content-save-outline" label="Reserve" onPress={reserve} loading={busy} disabled={!add.roomId || add.guestName.trim().length < 2} disabledReason="Pick a room and enter the guest's name" />
+            <BigButton icon="content-save-outline" label="Reserve" onPress={() => reserve()} loading={busy} disabled={!add.roomId || add.guestName.trim().length < 2} disabledReason="Pick a room and enter the guest's name" />
+            {add.checkIn === today ? <BigButton variant="success" icon="login-variant" label="Guest is here: check in now" onPress={() => reserve(true)} loading={busy} disabled={!add.roomId || add.guestName.trim().length < 2} disabledReason="Pick a room and enter the guest's name" testID="walk-in" /> : null}
           </>
         ) : null}
       </Sheet>
