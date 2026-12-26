@@ -21,12 +21,12 @@ export default function Admin() {
           <View className="flex-row gap-2">
             <StatTile icon="office-building-outline" label="Properties" value={String(d.properties.total)} sub={`${d.properties.fresh} new in 30 days`} onPress={() => router.push('/admin/properties')} />
             <StatTile icon="crown-outline" label="Owners" value={String(d.people.owners)} />
-            <StatTile icon="account-group-outline" label="Team members" value={String(d.people.working)} sub={`${d.people.staffRecords} on staff lists`} />
+            <StatTile icon="account-group-outline" label="Team" value={String(d.people.working)} sub={`${d.people.staffRecords} on staff lists`} />
           </View>
           <View className="flex-row gap-2">
-            <StatTile icon="login-variant" tone="green" label="Opened today" value={String(d.active.today)} onPress={() => router.push('/admin/logins')} />
-            <StatTile icon="calendar-week" tone="green" label="In 7 days" value={String(d.active.week)} onPress={() => router.push('/admin/logins')} />
-            <StatTile icon="lifebuoy" tone={d.help.complaints ? 'danger' : 'peach'} label="Need an answer" value={String(d.help.open)} onPress={() => router.push('/admin/help')} />
+            <StatTile icon="login-variant" tone="green" label="Today" sub="opened the app" value={String(d.active.today)} onPress={() => router.push('/admin/logins')} />
+            <StatTile icon="calendar-week" tone="green" label="In 7 days" sub="opened the app" value={String(d.active.week)} onPress={() => router.push('/admin/logins')} />
+            <StatTile icon="lifebuoy" tone={d.help.complaints ? 'danger' : 'peach'} label="Waiting" sub="for your answer" value={String(d.help.open)} onPress={() => router.push('/admin/help')} />
           </View>
           <View className="flex-row gap-2">
             <IconTile icon="office-building-outline" label="Properties" onPress={() => router.push('/admin/properties')} testID="admin-properties" />
@@ -39,7 +39,7 @@ export default function Admin() {
             </Card>
           ) : null}
           <Card title="People who opened the app each day">
-            <BarChart labels={d.days.map((x) => dateLabel(x.date as IsoDate))} stacks={[{ name: 'People', values: d.days.map((x) => x.people) }]} />
+            <BarChart labels={d.days.map((x) => String(Number(x.date.slice(8))))} stacks={[{ name: 'People', values: d.days.map((x) => x.people) }]} />
             <AppText variant="caption" tone="muted">{d.active.since ? `Counted since: ${dateLabel(d.active.since as IsoDate, true)}` : 'Counting starts with the first person who opens the app.'}</AppText>
           </Card>
           <Card title="People by role" tag="Opened in 7 days / all">

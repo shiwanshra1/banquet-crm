@@ -2165,4 +2165,10 @@ Check-out must be after check-in = चेक आउट, चेक इन के 
 Home for your Airbnb = आपके Airbnb का होम
 All your homes = आपके सारे घर
 What needs doing comes first. The button on each card is the next step. = जो काम बाकी है वह ऊपर है। हर कार्ड का बटन अगला काम है।
+Check-in is soon = चेक इन जल्दी है
++ Check-in is soon = + चेक इन जल्दी है
+Check-in date has passed = चेक इन की तारीख निकल गई
+− Check-in date has passed = − चेक इन की तारीख निकल गई
+opened the app = ने ऐप खोला
+for your answer = आपके जवाब के लिए
 `;

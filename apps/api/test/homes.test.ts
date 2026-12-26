@@ -237,6 +237,18 @@ describe('calendar links', () => {
   });
 });
 
+describe('notifications and search', () => {
+  it('speak about homes, not hotel pages', async () => {
+    const { items } = await get('asha', '/v1/inbox');
+    expect(items.map((i: any) => i.path)).not.toContain('/night-audit');
+    expect(items.filter((i: any) => /rooms|housekeeping/.test(i.path))).toEqual([]);
+    const { stay } = await get('asha', `/v1/homes/stays/${(await get('asha', `/v1/homes/${id.cottage}`)).stays[0].id}`);
+    const hit = (await get('asha', `/v1/search?q=${encodeURIComponent(stay.guestName)}`)).hits.find((h: any) => h.kind === 'Guest');
+    expect(hit.path).toMatch(/^\/homes\/stay\//);
+    expect(hit.sub).not.toContain('Room');
+  });
+});
+
 describe('changing homes', () => {
   it('will not remove a home with a guest coming, and keeps history when it is removed', async () => {
     await stops('has_guests', 'asha', 'DELETE', `/v1/homes/${id.cottage}`);

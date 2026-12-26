@@ -35,7 +35,7 @@ export function TourHost() {
   useEffect(() => {
     setRun(null);
     const steps = (path === 'homes:/' ? HOMES_FIRST : TOURS[path])?.filter((s) => !s.need || can(s.need));
-    if (!uid || !steps?.length || (!EARLY.includes(path) && (!org || !me?.user.consent))) return;
+    if (!uid || !steps?.length || (!EARLY.includes(path) && !path.startsWith('/admin') && (!org || !me?.user.consent))) return;
     let live = true;
     // Let the page arrive first; a card over a moving page is hard to follow.
     const t = setTimeout(() => {

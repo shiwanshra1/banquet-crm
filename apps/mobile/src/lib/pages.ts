@@ -57,7 +57,7 @@ export const GROUPS = ['Daily work', 'Hotel', 'People', 'Money', 'Stock', 'Set u
 type Can = (p: Permission) => boolean;
 interface Who { can: Can; venueType?: string; properties: number }
 /** Pages this person can open at this property. */
-const pagesAt = (venueType?: string) => (isHomes(venueType) ? [...HOME_PAGES, ...PAGES.filter((p) => HOMES_KEEP.includes(p.path)).map((p) => (p.path === '/cafe/setup' ? { ...p, title: 'Food menu', within: undefined } : p))] : PAGES);
+const pagesAt = (venueType?: string) => (isHomes(venueType) ? [...HOME_PAGES, ...PAGES.filter((p) => HOMES_KEEP.includes(p.path)).map((p) => (p.path === '/cafe/setup' ? { ...p, title: 'Food menu', within: undefined } : p.path === '/tickets' ? { ...p, group: 'Daily work' as const } : p))] : PAGES);
 export const pagesFor = ({ can, venueType, properties }: Who) =>
   pagesAt(venueType).filter((p) => (!p.any.length || p.any.some(can)) && (!p.hotel || venueType === 'hotel' || venueType === 'unified') && (!p.many || properties > 1));
 

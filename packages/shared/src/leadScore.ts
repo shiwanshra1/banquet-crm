@@ -12,7 +12,7 @@ export interface LeadScore {
  * Explainable starting model (logistic on hand-set weights). Phase 2 replaces the weights with ones
  * trained on this property's own won/lost history; the inputs and output stay the same.
  */
-export function scoreLead(lead: Pick<Lead, 'stage' | 'source' | 'budgetPaise' | 'guests' | 'eventDate' | 'dateFlexible' | 'firstResponseMinutes' | 'siteVisitDone'>, basePlatePaise: number | undefined, today: string): LeadScore {
+export function scoreLead(lead: Pick<Lead, 'eventType' | 'stage' | 'source' | 'budgetPaise' | 'guests' | 'eventDate' | 'dateFlexible' | 'firstResponseMinutes' | 'siteVisitDone'>, basePlatePaise: number | undefined, today: string): LeadScore {
   if (lead.stage === 'won') return { score: 100, tier: 'hot', reasons: ['Booked'] };
   if (lead.stage === 'lost') return { score: 0, tier: 'cold', reasons: ['Lost'] };
   let z = -0.6;
@@ -36,8 +36,9 @@ export function scoreLead(lead: Pick<Lead, 'stage' | 'source' | 'budgetPaise' | 
   }
   if (lead.eventDate) {
     const d = daysBetween(today, lead.eventDate);
-    if (d < 0) add(-2, 'Event date has passed');
-    else if (d <= 45) add(0.4, 'Event is soon');
+    const stay = lead.eventType === 'stay';
+    if (d < 0) add(-2, stay ? 'Check-in date has passed' : 'Event date has passed');
+    else if (d <= 45) add(0.4, stay ? 'Check-in is soon' : 'Event is soon');
   }
   if (lead.dateFlexible) add(0.3, 'Flexible on date');
   const score = Math.round(100 / (1 + Math.exp(-z)));

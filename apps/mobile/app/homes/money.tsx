@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, Bar, BigButton, Card, EmptyState, ErrorBanner, HeaderIcon, KeyValue, ListRow, Pending, Screen, Sheet } from '@/components';
+import { AppText, Bar, BigButton, Card, EmptyState, ErrorBanner, Icon, KeyValue, ListRow, Pending, PressScale, Screen, Sheet } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/store';
@@ -28,9 +28,9 @@ export default function MoneyByHome() {
   return (
     <Screen title="Money by home" onRefresh={refresh} refreshing={refreshing} footer={<BigButton icon="cash-minus" label="Write money spent" onPress={() => router.push('/homes/cost')} testID="add-cost" />}>
       <View className="flex-row items-center">
-        <HeaderIcon icon="chevron-left" label="Month before" onPress={() => setMonth(step(month, -1))} />
+        <PressScale tick onPress={() => setMonth(step(month, -1))} accessibilityRole="button" accessibilityLabel="Month before" className="h-12 w-12 items-center justify-center rounded-chip bg-primary-soft"><Icon name="chevron-left" size={24} color={color.primary} /></PressScale>
         <AppText variant="title" weight="bold" className="flex-1 text-center">{monthLabel(Number(month.slice(0, 4)), Number(month.slice(5)))}</AppText>
-        <HeaderIcon icon="chevron-right" label="Next month" onPress={() => setMonth(step(month, 1))} />
+        <PressScale tick onPress={() => setMonth(step(month, 1))} accessibilityRole="button" accessibilityLabel="Next month" className="h-12 w-12 items-center justify-center rounded-chip bg-primary-soft"><Icon name="chevron-right" size={24} color={color.primary} /></PressScale>
       </View>
       <ErrorBanner error={m ? error : null} onRetry={refresh} />
       {!m ? <Pending error={error} onRetry={refresh} shape={['total', 'cards']} /> : !m.homes.length ? <EmptyState icon="cash-multiple" title="Nothing here for this month" /> : (
