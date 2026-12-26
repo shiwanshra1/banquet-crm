@@ -99,7 +99,7 @@ export default function Rooms() {
   return (
     <Screen
       title="Rooms"
-      subtitle={grid ? `Tonight ${grid.occupancy[0]?.taken ?? 0} of ${rooms.length} occupied` : undefined}
+      subtitle={grid && from === today ? `Tonight ${grid.nights.filter((n) => n.night === today && n.status !== 'out').length} of ${rooms.length} occupied` : undefined}
       onRefresh={refresh}
       refreshing={refreshing}
       footer={rooms.length ? <BigButton icon="bed-outline" label="Reserve a room" onPress={() => setAdd({ guestName: '', guestPhone: '', checkIn: today, checkOut: addDays(today, 1), rate: '' })} /> : undefined}

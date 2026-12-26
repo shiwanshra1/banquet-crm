@@ -53,7 +53,7 @@ export default function CheckIn() {
             {done.action === 'in' ? `Welcome, ${done.name.split(' ')[0]}!` : `See you, ${done.name.split(' ')[0]}!`}
           </AppText>
           <AppText tone="muted">
-            Checked {done.action} at {new Date(done.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+            {done.action === 'in' ? 'Checked in' : 'Checked out'} · {new Date(done.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
           </AppText>
         </Animated.View>
         <BigButton icon="home-outline" label="Done" onPress={() => router.back()} />
