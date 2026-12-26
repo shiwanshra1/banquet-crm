@@ -66,7 +66,6 @@ function ImportTab() {
           </Card>
           <BigButton icon="file-delimited-outline" label={file ? 'Choose another file' : 'Choose a CSV file'} onPress={choose} loading={busy} testID="pick-csv" />
           {file ? <AppText weight="medium">{file}</AppText> : null}
-          {!file ? <TextField label="Or paste rows (from Excel or Google Sheets)" value={text} onChangeText={(v) => { setText(v); setRes(null); }} multiline numberOfLines={8} style={{ minHeight: 160, textAlignVertical: 'top', fontFamily: 'monospace', fontSize: 12 }} placeholder={t.tsv} /> : null}
           {res ? (
             <Card tag={res.dryRun ? 'Check' : 'Done'} quiet={!res.errors.length}>
               <AppText weight="bold">{res.dryRun ? `${res.ok ?? 0} of ${res.rows} rows are fine` : `${res.added ?? 0} added`}</AppText>
@@ -74,6 +73,7 @@ function ImportTab() {
               {res.errors.length > 20 ? <AppText variant="caption" tone="danger">…and {res.errors.length - 20} more</AppText> : null}
             </Card>
           ) : null}
+          {!file ? <TextField label="Or paste rows (from Excel or Google Sheets)" value={text} onChangeText={(v) => { setText(v); setRes(null); }} multiline numberOfLines={8} style={{ minHeight: 160, textAlignVertical: 'top', fontFamily: 'monospace', fontSize: 12 }} placeholder={t.tsv} /> : null}
           {res?.dryRun && res.ok ? (
             <BigButton variant="success" icon="database-import-outline" label={res.errors.length ? `Add the ${res.ok} good rows` : `Add ${res.ok} rows`} onPress={() => void go(false)} loading={busy} />
           ) : (
