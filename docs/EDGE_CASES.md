@@ -91,5 +91,18 @@ Where the app **warns**, the person can still go on. Where it **stops**, going o
 74. *New:* mobile numbers that themselves start with 91 are no longer cut.
 75. *New:* leads can be imported too.
 
+## Found while testing on the phone screen (26 Dec 2026)
+76. Long pages with pull-to-refresh scroll to the end.
+77. Back while typing only hides the keyboard; the form stays open and keeps the text.
+78. The entrance and kitchen screens do not switch themselves off.
+79. A staff card held in front of the camera counts once.
+80. The import result and its Add button show above the paste box, not hidden below it.
+81. A takeaway or room-service order paid first stays on the kitchen screen until served, for up to 3 hours.
+82. A double tap on a room booking sends it once.
+83. Guests who left are grey in the room grid and not counted as staying tonight.
+84. Counts of one read correctly ("1 row", not "1 rows").
+85. About 90 missing Hindi phrases added, with months and am/pm times.
+86. The clock and battery icons are visible on the sign-in screen in light mode.
+
 ## Not built
 PF/ESI, one booking for several rooms, OTA channel manager, payments collected by the app itself.
