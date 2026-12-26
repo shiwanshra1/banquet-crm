@@ -5,7 +5,7 @@ import { color, elevation, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
-import { formatINR, formatINRShort } from '@/lib/format';
+import { formatINR, formatINRShort, many } from '@/lib/format';
 import type { CafeTable, OrderOut } from '@/lib/types';
 
 const mins = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
@@ -65,7 +65,7 @@ export default function Cafe() {
         <EmptyState icon="table-chair" title="No tables yet" body="Add tables and dishes to start taking orders." action={can('inventory.manage') || can('org.manage') ? 'Set up' : undefined} onAction={() => router.push('/cafe/setup')} />
       )}
       {(today?.orders ?? []).length ? (
-        <Card title="Paid today" tag={`${today!.orders.length} bills`}>
+        <Card title="Paid today" tag={many(today!.orders.length, 'bill')}>
           {today!.orders.slice(0, 5).map((o) => (
             <View key={o.id} className="flex-row py-1">
               <AppText className="flex-1">{o.tableName ?? o.guestName ?? 'Takeaway'} · {o.payMethod?.toUpperCase()}</AppText>

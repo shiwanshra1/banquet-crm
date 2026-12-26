@@ -5,7 +5,7 @@ import { AppText, BigButton, Card, KeyValue, Pending, Screen, Segmented } from '
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useApi } from '@/lib/store';
-import { formatINR, monthLabel } from '@/lib/format';
+import { formatINR, many, monthLabel } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
 import type { PayrollRow } from '@/lib/types';
 
@@ -52,9 +52,9 @@ export default function Payroll() {
                 {r.leave ? <AppText variant="caption" tone="muted">Leave {r.leave}</AppText> : null}
                 <AppText variant="caption" tone="muted">Paid days {r.paidDays}</AppText>
                 {r.hours ? <AppText variant="caption" tone="muted">{r.hours} h</AppText> : null}
-                {r.lateDays ? <AppText variant="caption" tone="warning">Late {r.lateDays} days</AppText> : null}
+                {r.lateDays ? <AppText variant="caption" tone="warning">Late {many(r.lateDays, 'day')}</AppText> : null}
                 {r.extraHours ? <AppText variant="caption" tone="success">Extra {r.extraHours} h</AppText> : null}
-                {r.missingOut ? <AppText variant="caption" tone="danger">No check-out on {r.missingOut} days</AppText> : null}
+                {r.missingOut ? <AppText variant="caption" tone="danger">No check-out on {many(r.missingOut, 'day')}</AppText> : null}
               </View>
               <KeyValue k={r.payType === 'monthly' ? 'Salary' : r.payType === 'daily' ? 'Per day' : 'Per hour'} v={formatINR(r.ratePaise)} />
               {r.advancePaise ? <KeyValue k="Advance taken back" v={`− ${formatINR(r.advancePaise)}`} /> : null}

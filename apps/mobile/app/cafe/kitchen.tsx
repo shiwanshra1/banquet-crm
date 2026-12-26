@@ -6,6 +6,7 @@ import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
 import { useSession } from '@/lib/session';
+import { many } from '@/lib/format';
 import { invalidate, useApi } from '@/lib/store';
 import type { MenuItemOut } from '@/lib/types';
 
@@ -44,7 +45,7 @@ export default function Kitchen() {
   const groups = new Map<string, Line[]>();
   for (const l of data?.lines ?? []) groups.set(l.orderId, [...(groups.get(l.orderId) ?? []), l]);
   return (
-    <Screen title="Kitchen" subtitle={data ? `${data.lines.length} dishes waiting` : undefined} onRefresh={refresh} refreshing={refreshing} footer={can('inventory.manage') ? <BigButton variant="secondary" icon="food-off-outline" label="Mark a dish sold out" onPress={() => setSold(true)} testID="sold-out" /> : undefined}>
+    <Screen title="Kitchen" subtitle={data ? `${many(data.lines.length, 'dish', 'dishes')} waiting` : undefined} onRefresh={refresh} refreshing={refreshing} footer={can('inventory.manage') ? <BigButton variant="secondary" icon="food-off-outline" label="Mark a dish sold out" onPress={() => setSold(true)} testID="sold-out" /> : undefined}>
       {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : groups.size ? (
         [...groups.values()].map((ls) => {
           const age = Math.round((Date.now() - Date.parse(ls[0]!.createdAt)) / 60_000);

@@ -7,7 +7,7 @@ import { api, ApiFail } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { haptic } from '@/lib/haptics';
 import { invalidate, useApi } from '@/lib/store';
-import { formatINR, rupeesToPaise } from '@/lib/format';
+import { formatINR, many, rupeesToPaise } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
 import type { CafeTable, MenuItemOut, OrderOut } from '@/lib/types';
 
@@ -130,7 +130,7 @@ export default function Order() {
   return (
     <Screen
       title={o.tableName ? `Table ${o.tableName}` : o.guestName || 'Takeaway'}
-      subtitle={closed ? `${o.status} · ${formatINR(o.totalPaise)}` : `${o.lines.length} items · ${formatINR(total)} before GST`}
+      subtitle={closed ? `${o.status} · ${formatINR(o.totalPaise)}` : `${many(o.lines.length, 'item')} · ${formatINR(total)} before GST`}
       footer={
         closed ? undefined : (
           <View className="flex-row gap-2">

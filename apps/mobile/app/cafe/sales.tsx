@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { todayIST, type IsoDate } from '@atithi/shared';
 import { AppText, Card, DateField, EmptyState, KeyValue, Pending, Screen } from '@/components';
 import { useApi } from '@/lib/store';
-import { formatINR } from '@/lib/format';
+import { formatINR, many } from '@/lib/format';
 import type { OrderOut } from '@/lib/types';
 
 /** Day close: sales by payment method and every bill. */
@@ -20,7 +20,7 @@ export default function Sales() {
             {Object.entries(data.byMethod ?? {}).map(([m, v]) => <KeyValue key={m} k={m.toUpperCase()} v={formatINR(v)} />)}
           </Card>
           {data.orders.length ? (
-            <Card title={`${data.orders.length} bills`}>
+            <Card title={many(data.orders.length, 'bill')}>
               {data.orders.map((o) => (
                 <KeyValue key={o.id} k={`${new Date(o.closedAt ?? o.openedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · ${o.tableName ?? 'Takeaway'} · ${o.lines.reduce((s, l) => s + l.qty, 0)} items`} v={formatINR(o.totalPaise)} />
               ))}

@@ -4,7 +4,7 @@ import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, KeyValue, Pend
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
-import { dateLabel, formatINR, qty, rupeesToPaise, UNIT_LABEL } from '@/lib/format';
+import { dateLabel, formatINR, many, qty, rupeesToPaise, UNIT_LABEL } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
 import type { PoOut, StockRow, Vendor } from '@/lib/types';
 
@@ -72,7 +72,7 @@ export default function Pos() {
       {tab === 'orders' ? (
         data.pos.length ? (
           data.pos.map((po) => (
-            <Card key={po.id} title={po.vendorName} tag={`${dateLabel(po.createdAt.slice(0, 10) as never)} · ${po.lines.length} items`} right={<Badge tone={STATUS[po.status].tone} label={STATUS[po.status].label} />}>
+            <Card key={po.id} title={po.vendorName} tag={`${dateLabel(po.createdAt.slice(0, 10) as never)} · ${many(po.lines.length, 'item')}`} right={<Badge tone={STATUS[po.status].tone} label={STATUS[po.status].label} />}>
               {po.lines.map((l) => <KeyValue key={l.itemId} k={l.name} v={`${qty(l.qty, l.unit)} × ${formatINR(l.unitCostPaise)}`} />)}
               <KeyValue k="Total" v={formatINR(po.totalPaise)} bold />
               {po.paidAt ? <KeyValue k="Paid" v={`${formatINR(po.paidPaise ?? 0)} · ${po.paidMethod?.toUpperCase()}`} tone="success" /> : null}

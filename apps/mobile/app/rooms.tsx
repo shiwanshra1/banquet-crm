@@ -32,13 +32,15 @@ export default function Rooms() {
   const digits = (add?.guestPhone ?? '').replace(/\D/g, '').slice(-10);
   const { data: past } = useApi<{ guest: { name: string; visits: number; lastOn: string; lastRoom: string; owingPaise: number; hasId: boolean } | null }>(/^[6-9]\d{9}$/.test(digits) ? `/v1/rooms/stays/guest?phone=${digits}` : null);
   const [clash, setClash] = useState<string>();
+  const [saving, setSaving] = useState(false);
   const [change, setChange] = useState<{ stay: StayOut; roomId: string; checkIn: IsoDate; checkOut: IsoDate; rate: string } | null>(null);
   useAddParam(() => setAdd({ guestName: '', guestPhone: '', checkIn: today, checkOut: addDays(today, 1), rate: '' }));
   const after = () => invalidate('/v1/rooms', '/v1/reports', '/v1/hotel', '/v1/command', '/v1/dashboard');
 
   const reserve = async (hereNow = false) => {
-    if (!add?.roomId) return;
+    if (!add?.roomId || saving) return;
     setClash(undefined);
+    setSaving(true);
     try {
       const made = await api.post<{ id: string }>('/v1/rooms/stays', { roomId: add.roomId, guestName: add.guestName, guestPhone: add.guestPhone.replace(/\D/g, '').slice(-10), checkIn: add.checkIn, checkOut: add.checkOut, ratePaise: rupeesToPaise(add.rate) });
       after();
@@ -54,6 +56,8 @@ export default function Rooms() {
         const c = e.details?.conflict as { guest_name?: string; check_in?: string; check_out?: string } | undefined;
         setClash(c ? `Taken by ${c.guest_name} (${c.check_in} → ${c.check_out})` : e.message);
       } else await run(() => Promise.reject(e));
+    } finally {
+      setSaving(false);
     }
   };
   const act = async (s: StayOut, action: 'in' | 'out' | 'cancelled') => {
@@ -167,7 +171,7 @@ export default function Rooms() {
             {past?.guest ? (
               <PressScale onPress={() => setAdd({ ...add, guestName: past.guest!.name })} accessibilityRole="button" className="rounded-tile bg-primary-soft p-4" testID="past-guest">
                 <AppText weight="bold">{past.guest.name}</AppText>
-                <AppText variant="caption" tone="muted">Stayed {past.guest.visits} times · Room {past.guest.lastRoom} · {dateLabel(past.guest.lastOn as IsoDate)}</AppText>
+                <AppText variant="caption" tone="muted">{past.guest.visits === 1 ? 'Stayed once' : `Stayed ${past.guest.visits} times`} · Room {past.guest.lastRoom} · {dateLabel(past.guest.lastOn as IsoDate)}</AppText>
                 {past.guest.owingPaise > 0 ? <AppText variant="caption" tone="danger">Left owing {formatINR(past.guest.owingPaise)}</AppText> : null}
               </PressScale>
             ) : null}
@@ -178,8 +182,8 @@ export default function Rooms() {
             </View>
             <TextField label="Rate per night" prefix="₹" value={add.rate} onChangeText={(v) => setAdd({ ...add, rate: v })} keyboardType="decimal-pad" />
             {clash ? <AppText tone="danger">{clash}</AppText> : null}
-            <BigButton icon="content-save-outline" label="Reserve" onPress={() => reserve()} loading={busy} disabled={!add.roomId || add.guestName.trim().length < 2} disabledReason="Pick a room and enter the guest's name" />
-            {add.checkIn === today ? <BigButton variant="success" icon="login-variant" label="Guest is here: check in now" onPress={() => reserve(true)} loading={busy} disabled={!add.roomId || add.guestName.trim().length < 2} disabledReason="Pick a room and enter the guest's name" testID="walk-in" /> : null}
+            <BigButton icon="content-save-outline" label="Reserve" onPress={() => reserve()} loading={busy || saving} disabled={!add.roomId || add.guestName.trim().length < 2} disabledReason="Pick a room and enter the guest's name" />
+            {add.checkIn === today ? <BigButton variant="success" icon="login-variant" label="Guest is here: check in now" onPress={() => reserve(true)} loading={busy || saving} disabled={!add.roomId || add.guestName.trim().length < 2} disabledReason="Pick a room and enter the guest's name" testID="walk-in" /> : null}
           </>
         ) : null}
       </Sheet>

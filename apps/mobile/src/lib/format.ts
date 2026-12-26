@@ -15,6 +15,9 @@ export function dateLabel(d: IsoDate, withYear = false): string {
 
 export const monthLabel = (year: number, month: number) => `${MONTHS[month - 1]} ${year}`;
 
+/** "1 bill", "3 bills". */
+export const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
 /** "Today", "Tomorrow", "in 5 days", "3 days ago". */
 export function relDay(d: IsoDate): string {
   const n = daysBetween(todayIST(), d);
