@@ -29,6 +29,10 @@ to JDK 17 first. With 16 GB of memory and other apps closed, a first build took 
 The APK is signed with the standard Android debug key, which is the same on every laptop, so Google sign-in keeps
 working and the new APK installs over the old one. Make a private key before publishing on the Play Store.
 
+## Waiting to go live
+Server change not deployed yet (26 Dec 2026): a takeaway or room-service order that is paid first stays on the kitchen screen
+until it is served. It needs no database migration: `cd apps/api`, `npx wrangler deploy`.
+
 ## Rules that must stay
 Free tiers only. No photo uploads, no in-app chatbot, no GPS tracking of staff. Never commit the two files above, keys
 or passwords. The AI connector is owner-only and read-only. Design: `docs/UI_PREFERENCES.md`. Warn, never block.
