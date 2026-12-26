@@ -12,7 +12,7 @@ export interface LeadScore {
  * Explainable starting model (logistic on hand-set weights). Phase 2 replaces the weights with ones
  * trained on this property's own won/lost history; the inputs and output stay the same.
  */
-export function scoreLead(lead: Pick<Lead, 'eventType' | 'stage' | 'source' | 'budgetPaise' | 'guests' | 'eventDate' | 'dateFlexible' | 'firstResponseMinutes' | 'siteVisitDone'>, basePlatePaise: number | undefined, today: string): LeadScore {
+export function scoreLead(lead: Pick<Lead, 'stage' | 'source' | 'budgetPaise' | 'guests' | 'eventDate' | 'dateFlexible' | 'firstResponseMinutes' | 'siteVisitDone'> & Partial<Pick<Lead, 'eventType'>>, basePlatePaise: number | undefined, today: string): LeadScore {
   if (lead.stage === 'won') return { score: 100, tier: 'hot', reasons: ['Booked'] };
   if (lead.stage === 'lost') return { score: 0, tier: 'cold', reasons: ['Lost'] };
   let z = -0.6;
