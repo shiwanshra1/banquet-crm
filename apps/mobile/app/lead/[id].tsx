@@ -37,7 +37,7 @@ export default function LeadDetail() {
   return (
     <Screen title={l?.name ?? 'Lead'} subtitle={l ? `${EVENT_LABEL[l.eventType]} · ${SOURCE_LABEL[l.source]}` : undefined} onRefresh={refresh}>
       <ErrorBanner error={error} onRetry={refresh} />
-      {!l ? <Pending error={error} onRetry={refresh} shape={['detail', 'actions', 'text']} /> : null}
+      {!l ? <Pending error={error} onRetry={refresh} shape={['total', 'tiles4', 'kv', 'chips']} /> : null}
       {l ? (
         <>
           <Card quiet>

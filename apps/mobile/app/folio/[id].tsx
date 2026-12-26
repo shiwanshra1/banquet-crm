@@ -33,7 +33,7 @@ export default function FolioScreen() {
   const [done, setDone] = useState(false);
   const after = () => invalidate(`/v1/hotel/stays/${id}`, '/v1/rooms', '/v1/command', '/v1/hotel/form-c');
 
-  if (!f) return <Screen title="Guest bill"><Pending error={error} onRetry={refresh} shape={['detail', 'actions', 'list']} /></Screen>;
+  if (!f) return <Screen title="Guest bill"><Pending error={error} onRetry={refresh} shape={['tags', 'kv', 'buttons', 'list']} /></Screen>;
   const s = f.stay;
   const foreign = s.nationality && s.nationality.toLowerCase() !== 'indian';
 

@@ -55,7 +55,7 @@ export default function Hr() {
         <IconTile icon="cash-multiple" label="Payroll" onPress={() => router.push('/hr/payroll')} />
       </View>
       <DateField label="Register for" value={date} onChange={setDate} allowPast />
-      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : reg.length ? (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['rows']} /> : reg.length ? (
         <Card title={dateLabel(date, true)} tag={`${count('present')} present · ${count('half_day')} half · ${count('leave')} leave · ${reg.length - count('present') - count('half_day') - count('leave') - count('absent')} not marked`}>
           {reg.map((r) => (
             <PressScale key={r.staffId} onPress={() => open(r)} scale={0.98} accessibilityRole="button" className="flex-row items-center gap-2 border-b border-border py-2" style={{ minHeight: 56 }}>

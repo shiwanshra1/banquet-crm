@@ -83,7 +83,7 @@ export default function Leads() {
         contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 140 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[color.primaryFill]} />}
         ListHeaderComponent={<ErrorBanner error={data ? error : null} onRetry={refresh} />}
-        ListEmptyComponent={!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : <EmptyState icon="account-search-outline" title="No leads here" body="Paste a WhatsApp message and the form fills itself." action="Add lead" onAction={() => router.push('/lead/new')} />}
+        ListEmptyComponent={!data ? <Pending error={error} onRetry={refresh} shape={['leads']} /> : <EmptyState icon="account-search-outline" title="No leads here" body="Paste a WhatsApp message and the form fills itself." action="Add lead" onAction={() => router.push('/lead/new')} />}
       />
     </View>
   );

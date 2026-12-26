@@ -28,7 +28,7 @@ export default function Beo() {
     setEnd(b.endTime ?? '');
     setNotes(b.beoNotes);
   }, [b]);
-  if (!b || !data) return <Screen title="Kitchen sheet"><Pending error={error} onRetry={refresh} shape={['detail', 'text', 'list']} /></Screen>;
+  if (!b || !data) return <Screen title="Kitchen sheet"><Pending error={error} onRetry={refresh} shape={['kv', 'kv', 'form']} /></Screen>;
   const menu = pk?.packages.find((p) => p.id === b.packageId);
   const plates = b.actualGuests ?? b.guests;
   const diet = Object.entries(data.guestSummary.byDiet).map(([k, v]) => `${DIET_LABEL[k] ?? k} ${v}`).join(' · ');

@@ -37,7 +37,7 @@ export default function Payroll() {
   return (
     <Screen title="Payroll" footer={<BigButton icon="file-delimited-outline" label="Share as CSV (Excel)" onPress={exportCsv} loading={busy} />}>
       <Segmented options={opts} value={month} onChange={setMonth} />
-      {!data ? <Pending error={error} onRetry={refresh} shape={['stats', 'list']} /> : (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['total', 'slips']} /> : (
         <>
           <Card quiet>
             <AppText variant="tag" tone="muted" caps>Total to pay</AppText>

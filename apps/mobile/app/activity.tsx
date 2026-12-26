@@ -6,7 +6,7 @@ import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/store';
 import { hhmm } from '@/lib/labels3';
-import { dateLabel } from '@/lib/format';
+import { dateLabel, readable } from '@/lib/format';
 
 interface Row { id: string; action: string; entity: string; at: string; summary: string; byName: string | null }
 
@@ -33,7 +33,7 @@ export default function Activity() {
   return (
     <Screen title="Activity" subtitle="Who did what" onRefresh={() => { setMore([]); refresh(); }} refreshing={refreshing}>
       <ErrorBanner error={data ? error : null} onRetry={refresh} />
-      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : !rows.length ? <EmptyState icon="timeline-text-outline" title="Nothing yet" /> : (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['feed']} /> : !rows.length ? <EmptyState icon="timeline-text-outline" title="Nothing yet" /> : (
         <Card>
           {rows.map((r, i) => {
             const d = ist(r.at);
@@ -43,12 +43,12 @@ export default function Activity() {
               <Animated.View key={r.id} entering={i < 20 ? FadeInDown.delay(i * 20).duration(250) : undefined}>
                 {head ? <AppText variant="tag" weight="bold" tone="muted" caps className="mb-1 mt-2">{dateLabel(d as never)}</AppText> : null}
                 <View className="flex-row gap-2 py-2">
-                  <View className="items-center" style={{ width: 44 }}>
-                    <AppText variant="caption" tone="muted" tabular>{hhmm(r.at)}</AppText>
+                  <View className="items-center" style={{ width: 64 }}>
+                    <AppText variant="caption" tone="muted" tabular numberOfLines={1}>{hhmm(r.at)}</AppText>
                   </View>
                   <View className="mt-2 h-2 w-2 rounded-chip" style={{ backgroundColor: color.primaryFill }} />
                   <View className="flex-1">
-                    <AppText>{r.summary}</AppText>
+                    <AppText>{readable(r.summary)}</AppText>
                     {r.byName ? <AppText variant="caption" tone="muted">{r.byName}</AppText> : null}
                   </View>
                 </View>

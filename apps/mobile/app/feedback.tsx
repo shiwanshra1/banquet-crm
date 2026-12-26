@@ -19,7 +19,7 @@ export default function Feedback() {
   const menuUrl = `${API_BASE}/p/${org?.id}/menu`;
   return (
     <Screen title="Guest feedback & QR">
-      {!data ? <Pending error={error} onRetry={refresh} shape={['stats', 'list']} /> : (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['stats', 'bars', 'rows']} /> : (
         <>
           <View className="flex-row gap-2">
             <StatTile icon="star-outline" tone="peach" label="Average" value={data.average !== null ? `${data.average}★` : '—'} sub={`${data.feedback.length} reviews`} />

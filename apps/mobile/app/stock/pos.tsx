@@ -60,7 +60,7 @@ export default function Pos() {
       after();
     }
   };
-  if (!data || !vd) return <Screen title="Purchase orders"><Pending error={error} onRetry={refresh} shape={['list']} /></Screen>;
+  if (!data || !vd) return <Screen title="Purchase orders"><Pending error={error} onRetry={refresh} shape={['segments', 'cards']} /></Screen>;
   const owed = data.pos.filter((p) => p.status === 'received' && !p.paidAt);
   return (
     <Screen

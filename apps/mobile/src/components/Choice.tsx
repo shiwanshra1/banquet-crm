@@ -108,7 +108,7 @@ export function ChipPicker<T extends string>({ label, options, value, onChange, 
               <AppText variant="tag" weight="medium" tone="primary">All {hit.length}</AppText>
             </PressScale>
           ) : null}
-          {!hit.length ? <AppText variant="caption" tone="muted">Nothing matches “{q.trim()}”.</AppText> : null}
+          {!hit.length ? <AppText variant="caption" tone="muted">{q.trim() ? `Nothing matches “${q.trim()}”.` : 'Nothing to pick yet.'}</AppText> : null}
         </View>
       ) : null}
     </View>

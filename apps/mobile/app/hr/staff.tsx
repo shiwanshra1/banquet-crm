@@ -45,7 +45,7 @@ export default function Staff() {
       setD(null);
     }
   };
-  if (!data) return <Screen title="Staff"><Pending error={error} onRetry={refresh} shape={['search', 'list']} /></Screen>;
+  if (!data) return <Screen title="Staff"><Pending error={error} onRetry={refresh} shape={['button', 'list']} /></Screen>;
   const linked = new Set(data.staff.map((s) => s.uid).filter(Boolean));
   return (
     <Screen title="Staff" subtitle={`${data.staff.filter((s) => s.active).length} active`} footer={<BigButton icon="account-plus-outline" label="Add staff" onPress={() => setD(blank())} />}>

@@ -53,6 +53,8 @@ export async function waitingFor(c: Context<AppEnv>): Promise<Waiting[]> {
       sql: "SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.id = l.order_id WHERE o.org_id = ? AND o.status = 'open' AND l.kot = 'sent'", args: [orgId] },
     { key: 'bills', show: has(c, 'pos.use') && c.get('role') !== 'kitchen', level: 'today', icon: 'receipt', path: '/cafe', say: (n) => `${s(n, 'open cafe bill')}`,
       sql: "SELECT COUNT(*) FROM orders WHERE org_id = ? AND status = 'open'", args: [orgId] },
+    { key: 'discounts', show: has(c, 'pos.use') && !has(c, 'approvals.manage'), level: 'now', icon: 'sale-outline', path: '/cafe', say: (n) => `${s(n, 'discount answer')} for you`,
+      sql: "SELECT COUNT(DISTINCT o.id) FROM approvals a JOIN orders o ON o.id = a.ref_id WHERE a.org_id = ? AND a.kind = 'discount' AND a.status != 'pending' AND a.requested_by = ? AND o.status = 'open'", args: [orgId, uid] },
     { key: 'pos', show: has(c, 'inventory.manage'), level: 'today', icon: 'truck-delivery-outline', path: '/stock/pos', say: (n) => `${s(n, 'delivery', 'deliveries')} due`,
       sql: "SELECT COUNT(*) FROM purchase_orders WHERE org_id = ? AND status = 'sent' AND expected_on <= ?", args: [orgId, today] },
     { key: 'low', show: has(c, 'inventory.manage'), level: 'today', icon: 'package-variant', path: '/stock', say: (n) => `${s(n, 'item')} running low`,

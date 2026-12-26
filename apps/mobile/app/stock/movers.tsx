@@ -12,7 +12,7 @@ export default function Movers() {
   useTheme();
   const { data, error, refresh } = useApi<{ windowDays: number; movers: MoverRow[] }>('/v1/inventory/movers');
   const { data: ex } = useApi<{ batches: { itemId: string; name: string; unit: string; qty: number; expiresOn: string; daysLeft: number }[] }>('/v1/inventory/expiring');
-  if (!data) return <Screen title="Fast & slow items"><Pending error={error} onRetry={refresh} shape={['chart', 'list']} /></Screen>;
+  if (!data) return <Screen title="Fast & slow items"><Pending error={error} onRetry={refresh} shape={['rows', 'bars']} /></Screen>;
   const max = Math.max(1, ...data.movers.map((m) => m.usedValuePaise));
   const dead = data.movers.filter((m) => m.velocity === 'dead' && m.onHand > 0);
   return (

@@ -47,7 +47,7 @@ export default function Places() {
       } else await run(() => Promise.reject(e));
     }
   };
-  if (!data) return <Screen title="Stock by place"><Pending error={error} onRetry={refresh} shape={['tiles', 'list']} /></Screen>;
+  if (!data) return <Screen title="Stock by place"><Pending error={error} onRetry={refresh} shape={['places', 'segments', 'rows']} /></Screen>;
   const places = data.locations;
   const here = places.find((p) => p.id === loc);
   const items = (at?.items ?? []).filter((i) => i.onHand > 0 || loc === 'main');
@@ -68,7 +68,7 @@ export default function Places() {
               <Icon name={(OUTLET_ICON[p.type] ?? 'store-outline') as IconName} size={20} color={color.primary} />
               <AppText weight="bold" numberOfLines={1} className="flex-1">{p.name}</AppText>
             </View>
-            <AppText variant="caption" tone="muted">{p.items} items · {formatINR(p.valuePaise)}</AppText>
+            <AppText variant="caption" tone="muted">{p.items} {p.items === 1 ? 'item' : 'items'} · {formatINR(p.valuePaise)}</AppText>
             {p.wastage30Paise ? <AppText variant="tag" tone="danger">Wasted {formatINR(p.wastage30Paise)} in 30 days</AppText> : null}
           </PressScale>
         ))}
@@ -77,7 +77,7 @@ export default function Places() {
       {places.length === 1 ? <Card quiet><AppText variant="caption">Add outlets with their own kitchen/store in Set up property to keep separate stock.</AppText></Card> : null}
       <Segmented options={[{ value: 'stock', label: `At ${here?.name ?? 'store'}` }, { value: 'moves', label: 'Transfers' }]} value={tab} onChange={setTab} />
       {tab === 'stock' ? (
-        !at ? <Pending error={atError} onRetry={atRefresh} shape={['tiles', 'list']} /> : !items.length ? <EmptyState icon="package-variant" title="Nothing here yet" body={loc === 'main' ? 'Add items in Stock.' : 'Send stock from the main store.'} /> : (
+        !at ? <Pending error={atError} onRetry={atRefresh} shape={['rows']} /> : !items.length ? <EmptyState icon="package-variant" title="Nothing here yet" body={loc === 'main' ? 'Add items in Stock.' : 'Send stock from the main store.'} /> : (
           <Card>
             {items.map((i, k) => (
               <View key={i.id}>

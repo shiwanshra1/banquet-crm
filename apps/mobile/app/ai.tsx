@@ -31,7 +31,7 @@ export default function AiConnector() {
   const revoke = async (id: string) => {
     if (await run(() => api.del(`/v1/ai/keys/${id}`), 'Key switched off')) invalidate('/v1/ai');
   };
-  if (!data) return <Screen title="Claude / ChatGPT"><Pending error={error} onRetry={refresh} shape={['text', 'actions', 'list']} /></Screen>;
+  if (!data) return <Screen title="Claude / ChatGPT"><Pending error={error} onRetry={refresh} shape={['text', 'rows', 'text']} /></Screen>;
   return (
     <Screen title="Claude / ChatGPT" subtitle="Ask about your business in your AI app">
       <Card quiet>

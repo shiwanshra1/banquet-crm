@@ -52,7 +52,7 @@ function ImportTab() {
       }
     }
   };
-  if (!data) return <Pending error={error} onRetry={refresh} shape={['tiles', 'list']} />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['chips', 'text', 'button']} />;
   return (
     <>
       <ChipPicker label="What are you importing?" options={data.templates.map((x) => ({ value: x.kind, label: x.title }))} value={kind} onChange={(v) => { setKind(v); setRes(null); setText(''); setFile(undefined); }} scroll />
@@ -93,7 +93,7 @@ function ExportTab() {
     const r = await run(() => api.post<{ url: string }>('/v1/io/export/token', { kind, from, to, month: to.slice(0, 7) }));
     if (r) void Linking.openURL(r.url);
   };
-  if (!data) return <Pending error={error} onRetry={refresh} shape={['tiles', 'list']} />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['fields', 'list']} />;
   return (
     <>
       <View className="flex-row gap-2">

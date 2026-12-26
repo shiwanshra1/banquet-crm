@@ -30,7 +30,7 @@ export default function StaffBoard() {
       setOpen(null);
     }
   };
-  if (!data) return <Screen title="Who is in today"><Pending error={error} onRetry={refresh} shape={['stats', 'list']} /></Screen>;
+  if (!data) return <Screen title="Who is in today"><Pending error={error} onRetry={refresh} shape={['heading', 'list', 'heading', 'list']} /></Screen>;
   const depts = Object.keys(data.byDept);
   const outlets = ol?.outlets.filter((o) => o.active) ?? [];
   return (

@@ -64,6 +64,8 @@ export interface OrderOut {
   id: string; tableId?: string; tableName?: string; status: string; guestName: string; guestPhone?: string; openedAt: string; closedAt?: string; payMethod?: string; pays?: { method: string; amountPaise: number }[]; gstPercent: number;
   lines: { id: string; menuItemId: string; name: string; diet: string; qty: number; pricePaise: number; note: string; kot: 'new' | 'sent' | 'served' }[];
   subtotalPaise: number; discountPaise: number; gst: { cgst: number; sgst: number; igst: number; total: number }; totalPaise: number;
+  /** The last discount asked for on this order. Missing on an older server. */
+  discountAsk?: { status: 'pending' | 'approved' | 'rejected'; amountPaise: number; note: string };
 }
 
 export interface Room { id: string; number: string; type: string; ratePaise: number; floor: string }

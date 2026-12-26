@@ -59,11 +59,11 @@ export function StatTile({ label, value, sub, icon, tone = 'blue', onPress }: { 
 export function IconTile({ icon, label, onPress, badge, testID }: { icon: IconName; label: string; onPress?: () => void; badge?: string; testID?: string }) {
   useTheme();
   return (
-    <PressScale testID={testID} onPress={onPress} tick accessibilityRole="button" accessibilityLabel={label} className="flex-1 items-center gap-2 rounded-card border border-border bg-surface px-2 py-4" style={elevation.card}>
+    <PressScale testID={testID} onPress={onPress} tick accessibilityRole="button" accessibilityLabel={label} className="flex-1 items-center gap-2 rounded-card border border-border bg-surface px-1 py-4" style={elevation.card}>
       <View className="h-14 w-14 items-center justify-center rounded-tile bg-primary-soft">
         <Icon name={icon} size={28} color={color.primary} />
       </View>
-      <AppText variant="label" weight="medium" className="text-center" numberOfLines={2}>
+      <AppText variant="label" weight="medium" className="w-full text-center" numberOfLines={label.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.75}>
         {label}
       </AppText>
       {badge ? (

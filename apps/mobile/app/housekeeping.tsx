@@ -27,7 +27,7 @@ export default function Housekeeping() {
       setOpen(null);
     }
   };
-  if (!data) return <Screen title="Housekeeping"><Pending error={error} onRetry={refresh} shape={['stats', 'rooms']} /></Screen>;
+  if (!data) return <Screen title="Housekeeping"><Pending error={error} onRetry={refresh} shape={['counts', 'segments', 'tables']} /></Screen>;
   const order: Record<string, number> = { overdue: 0, departing: 0, arriving: 1, occupied: 2, vacant: 3 };
   const rooms = data.rooms
     .filter((r) => filter === 'all' || r.hkStatus === 'dirty' || r.hkStatus === 'cleaning' || (r.hkStatus === 'clean' && r.occupancy === 'arriving'))

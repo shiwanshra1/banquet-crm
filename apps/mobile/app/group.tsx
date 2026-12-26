@@ -5,7 +5,7 @@ import { AppText, Bar, Card, EmptyState, Pending, Screen, StatTile } from '@/com
 import { color, useTheme } from '@/theme';
 import { useSession } from '@/lib/session';
 import { useApi } from '@/lib/store';
-import { formatINRShort } from '@/lib/format';
+import { formatINRShort, many } from '@/lib/format';
 
 interface Group { properties: { id: string; name: string; city: string; role: Role; todayPaise: number; mtdPaise: number; occupancyPct: number | null }[]; totals: { todayPaise: number; mtdPaise: number } }
 
@@ -14,10 +14,10 @@ export default function GroupView() {
   useTheme();
   const { switchOrg } = useSession();
   const { data, refresh, refreshing, error } = useApi<Group>('/v1/group');
-  if (!data) return <Screen title="All properties"><Pending error={error} onRetry={refresh} shape={['stats', 'list']} /></Screen>;
+  if (!data) return <Screen title="All properties"><Pending error={error} onRetry={refresh} shape={['stats', 'bars', 'bars']} /></Screen>;
   const max = Math.max(1, ...data.properties.map((p) => p.mtdPaise));
   return (
-    <Screen title="All properties" subtitle={`${data.properties.length} properties`} onRefresh={refresh} refreshing={refreshing}>
+    <Screen title="All properties" subtitle={many(data.properties.length, 'property', 'properties')} onRefresh={refresh} refreshing={refreshing}>
       <View className="flex-row gap-2">
         <StatTile icon="cash" tone="green" label="Today, all" value={formatINRShort(data.totals.todayPaise)} />
         <StatTile icon="calendar-month-outline" label="This month, all" value={formatINRShort(data.totals.mtdPaise)} />

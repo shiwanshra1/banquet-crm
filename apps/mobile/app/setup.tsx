@@ -109,7 +109,7 @@ export default function Setup() {
     }
   };
 
-  if (!data) return <Screen title="Set up your property"><Pending error={error} onRetry={refresh} shape={['hero', 'list']} /></Screen>;
+  if (!data) return <Screen title="Set up your property"><Pending error={error} onRetry={refresh} shape={['ring', 'list']} /></Screen>;
   const done = new Map(data.setup.steps.map((s) => [s.step, s.done]));
   return (
     <Screen title="Set up your property" subtitle="Do the steps in any order" onRefresh={refresh} refreshing={refreshing}>

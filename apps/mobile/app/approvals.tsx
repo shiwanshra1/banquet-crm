@@ -5,7 +5,7 @@ import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, ErrorBanner, I
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
-import { formatINR } from '@/lib/format';
+import { formatINR, readable } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
 import { ago, APPROVAL_ICON, APPROVAL_LABEL, DEPT_LABEL } from '@/lib/labels3';
 import type { Approval, JoinReq, Outlet } from '@/lib/types3';
@@ -61,7 +61,7 @@ export default function Approvals() {
               icon={(APPROVAL_ICON[a.kind] ?? 'check-decagram-outline') as IconName}
               iconBg={tab === 'pending' ? color.warningSoft : tab === 'approved' ? color.successSoft : color.dangerSoft}
               iconColor={tab === 'pending' ? color.warning : tab === 'approved' ? color.success : color.danger}
-              title={a.title}
+              title={readable(a.title)}
               subtitle={`${APPROVAL_LABEL[a.kind] ?? a.kind} · ${a.requestedBy ?? 'Someone'} · ${ago(a.requestedAt)}`}
               right={a.amountPaise ? <AppText weight="bold" tabular>{formatINR(a.amountPaise)}</AppText> : undefined}
               onPress={tab === 'pending' ? () => setOpen(a) : undefined}
@@ -70,7 +70,7 @@ export default function Approvals() {
         </Card>
       ) : null}
 
-      <Sheet visible={!!open} onClose={() => setOpen(null)} title={open?.title}>
+      <Sheet visible={!!open} onClose={() => setOpen(null)} title={open ? readable(open.title) : undefined}>
         {open ? (
           <>
             <View className="flex-row gap-2">

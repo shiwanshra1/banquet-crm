@@ -18,6 +18,30 @@ const REASONS = ['Guest changed mind', 'Wrong dish', 'Took too long', 'Out of st
  * One order: tap dishes to add them to a draft, "Send to kitchen" saves them and shares the KOT,
  * then Bill → QR / cash → slide to settle (stock is used automatically from recipes).
  */
+/** What the manager said about the discount, so nobody has to run and ask. */
+function DiscountAnswer({ ask }: { ask: NonNullable<OrderOut['discountAsk']> }) {
+  useTheme();
+  const said = {
+    pending: { icon: 'clock-outline', tint: color.warning, title: 'Waiting for the manager', body: 'You can take more orders. Settle after the answer.' },
+    approved: { icon: 'check-circle-outline', tint: color.success, title: 'Discount approved', body: 'It is filled in on the bill.' },
+    rejected: { icon: 'close-circle-outline', tint: color.danger, title: 'Discount not approved', body: 'Give up to the usual limit, or ask again with a reason.' },
+  } as const;
+  const s = said[ask.status];
+  return (
+    <Card quiet>
+      <View className="flex-row items-center gap-2">
+        <Icon name={s.icon} size={24} color={s.tint} />
+        <View className="flex-1">
+          <AppText weight="bold">{s.title}</AppText>
+          <AppText variant="caption" tone="muted">{s.body}</AppText>
+          {ask.note ? <AppText variant="caption">“{ask.note}”</AppText> : null}
+        </View>
+        <AppText weight="bold" tabular>{formatINR(ask.amountPaise)}</AppText>
+      </View>
+    </Card>
+  );
+}
+
 export default function Order() {
   useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -80,11 +104,19 @@ export default function Order() {
     }
   };
   const askDiscount = async () => {
-    if (await run(() => api.post(`${path}/discount-request`, { discountPaise: off, reason: ask }), 'Sent to the manager. Settle after the OK.')) setAsk(null);
+    if (await run(() => api.post(`${path}/discount-request`, { discountPaise: off, reason: ask }), 'Sent to the manager. Settle after the OK.')) {
+      setAsk(null);
+      after();
+    }
   };
   const openBill = async () => {
-    const r = await run(() => api.get<{ upi?: string }>(`${path}/bill`));
-    if (r) setBill(r);
+    const r = await run(() => api.get<{ upi?: string; order: OrderOut }>(`${path}/bill`));
+    if (!r) return;
+    // The manager may have answered since this page was opened: show it, and put an approved discount on the bill.
+    void refresh();
+    const answer = r.order.discountAsk;
+    if (answer?.status === 'approved' && !discount) setDiscount(String(answer.amountPaise / 100));
+    setBill(r);
   };
   const net = (o?.subtotalPaise ?? 0) - off;
   const gst = Math.round((net * (o?.gstPercent ?? 0)) / 100);
@@ -123,7 +155,7 @@ export default function Order() {
     }
   };
 
-  if (!o) return <Screen title="Order"><Pending error={error} onRetry={refresh} shape={['detail', 'list', 'tiles']} /></Screen>;
+  if (!o) return <Screen title="Order"><Pending error={error} onRetry={refresh} shape={['rows', 'chips', 'places', 'places']} /></Screen>;
   const closed = o.status !== 'open';
   const total = o.subtotalPaise + draftTotal;
   const cooked = o.lines.some((l) => l.kot !== 'new');
@@ -140,6 +172,7 @@ export default function Order() {
         )
       }
     >
+      {!closed && o.discountAsk ? <DiscountAnswer ask={o.discountAsk} /> : null}
       {o.lines.length ? (
         <Card title="On the table">
           {o.lines.map((l) => (
@@ -241,13 +274,13 @@ export default function Order() {
             <TextField label="Why" value={ask} onChangeText={setAsk} placeholder="Regular guest, food was late…" error={fields.reason} />
             <View className="mt-2"><BigButton compact icon="send-outline" label="Send request" onPress={askDiscount} loading={busy} disabled={ask.trim().length < 2} disabledReason="Say why" /></View>
           </Card>
-        ) : null}
+        ) : o.discountAsk ? <DiscountAnswer ask={o.discountAsk} /> : null}
         <SlideToConfirm label={method === 'room' ? 'Slide to add to room' : 'Slide when paid'} onConfirm={pay} done={paid} testID="settle" />
       </Sheet>
       <Sheet visible={moving} onClose={() => setMoving(false)} title="Move to which table?">
         {tb ? (
           <ChipPicker icon="table-chair" options={tb.tables.filter((t) => !t.order).map((t) => ({ value: t.id, label: t.name }))} value={undefined} onChange={(v) => void move(v)} />
-        ) : <Pending error={null} onRetry={() => undefined} shape={['tiles']} />}
+        ) : <Pending error={null} onRetry={() => undefined} shape={['chips']} />}
         {tb && !tb.tables.some((t) => !t.order) ? <AppText tone="muted">Every table is busy.</AppText> : null}
       </Sheet>
       <Sheet visible={!!gone} onClose={() => setGone(null)} title={gone ? `Remove ${gone.name}?` : ''}>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { addDays, todayIST, WASTAGE_REASONS, type IsoDate } from '@atithi/shared';
-import { AppText, BigButton, Card, ChipPicker, DateField, Icon, PressScale, Screen, Segmented, TextField } from '@/components';
+import { AppText, BigButton, Card, ChipPicker, DateField, Icon, Pending, PressScale, Screen, Segmented, TextField } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
@@ -18,7 +18,7 @@ export default function Move() {
   useTheme();
   const p = useLocalSearchParams<{ type?: T; itemId?: string }>();
   const [type, setType] = useState<T>(p.type ?? 'purchase');
-  const { data } = useApi<{ items: StockRow[] }>('/v1/inventory/items?days=7');
+  const { data, error, refresh } = useApi<{ items: StockRow[] }>('/v1/inventory/items?days=7');
   const today = todayIST();
   const { data: ev } = useApi<{ bookings: Booking[] }>(`/v1/bookings?from=${addDays(today, -2)}&to=${addDays(today, 3)}`);
   const { run, busy } = useSubmit();
@@ -56,7 +56,7 @@ export default function Move() {
   };
 
   return (
-    <Screen title={TITLE[type]} footer={<BigButton icon="content-save-outline" label={`Save ${chosen.length || ''} item${chosen.length === 1 ? '' : 's'}`} onPress={save} loading={busy} disabled={!chosen.some((i) => Number(lines[i.itemId]!.qty) > 0)} disabledReason="Pick an item and type the quantity" />}>
+    <Screen title={TITLE[type]} footer={<BigButton icon="content-save-outline" label={chosen.length ? `Save ${chosen.length} item${chosen.length === 1 ? '' : 's'}` : 'Save'} onPress={save} loading={busy} disabled={!chosen.some((i) => Number(lines[i.itemId]!.qty) > 0)} disabledReason="Pick an item and type the quantity" />}>
       <Segmented options={[{ value: 'purchase', label: 'In' }, { value: 'issue', label: 'Issue' }, { value: 'wastage', label: 'Waste' }, { value: 'return', label: 'Return' }]} value={type} onChange={setType} />
       {type === 'issue' || type === 'return' ? (
         <ChipPicker label="For which event? (helps spot leakage)" options={(ev?.bookings ?? []).map((b) => ({ value: b.id, label: `${b.title.slice(0, 22)} · ${b.date.slice(5)} ${SLOT_LABEL[b.slot]?.[0]}` }))} value={bookingId} onChange={(v) => setBookingId(v === bookingId ? undefined : v)} scroll />
@@ -91,7 +91,7 @@ export default function Move() {
           </PressScale>
         ))}
       </View>
-      {!items.length ? <BigButton variant="secondary" icon="plus" label="Add your first item" onPress={() => router.push('/stock/new')} /> : null}
+      {!data ? <Pending error={error} onRetry={refresh} shape={['chips']} /> : !items.length ? <BigButton variant="secondary" icon="plus" label="Add your first item" onPress={() => router.push('/stock/new')} /> : null}
     </Screen>
   );
 }

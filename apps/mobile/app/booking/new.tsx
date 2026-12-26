@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { computeQuote, EVENT_TYPES, SLOTS, todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, BigButton, Card, ChipPicker, DateField, Divider, Icon, KeyValue, RollingNumber, Screen, Segmented, Sheet, SlideToConfirm, TextField } from '@/components';
+import { AppText, BigButton, Card, ChipPicker, DateField, Divider, Icon, KeyValue, RollingNumber, Screen, Segmented, Sheet, Skeleton, SlideToConfirm, TextField } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
@@ -115,7 +115,7 @@ export default function NewBooking() {
     >
       <Segmented options={[{ value: 'hold', label: 'Soft hold', icon: 'timer-sand' }, { value: 'confirmed', label: 'Confirmed', icon: 'check-decagram' }]} value={status} onChange={setStatus} />
       {status === 'hold' ? <AppText variant="caption" tone="muted">A hold keeps the date for {od?.org.holdHours ?? 72} hours, then frees it automatically.</AppText> : null}
-      <ChipPicker label="Hall" options={spaces.map((s) => ({ value: s.id, label: `${s.name} · ${s.capacityMax}` }))} value={spaceId} onChange={setSpaceId} error={err.space} scroll />
+      {!sp ? <Skeleton shape={['chips']} /> : <ChipPicker label="Hall" options={spaces.map((s) => ({ value: s.id, label: `${s.name} · ${s.capacityMax}` }))} value={spaceId} onChange={setSpaceId} error={err.space} scroll />}
       <DateField label="Date" value={date} onChange={setDate} error={err.date ?? fields.date} />
       <ChipPicker label="Slot" options={SLOTS.map((v) => ({ value: v, label: SLOT_LABEL[v]!, icon: v === 'morning' ? 'weather-sunny' : v === 'evening' ? 'weather-night' : 'hours-24' }))} value={slot} onChange={setSlot} />
       <TextField label="Client name" value={clientName} onChangeText={setClientName} error={err.clientName ?? fields.clientName} />

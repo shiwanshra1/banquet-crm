@@ -5,7 +5,7 @@ import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
-import { formatINR, paiseToInput, rupeesToPaise, UNIT_LABEL } from '@/lib/format';
+import { formatINR, paiseToInput, rupeesToPaise, UNIT_LABEL, many } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
 import type { PackageOut, StockRow } from '@/lib/types';
 
@@ -36,7 +36,7 @@ export default function Packages() {
       setEdit(null);
     }
   };
-  if (!data) return <Screen title="Menus & recipes"><Pending error={error} onRetry={refresh} shape={['list']} /></Screen>;
+  if (!data) return <Screen title="Menus & recipes"><Pending error={error} onRetry={refresh} shape={['cards']} /></Screen>;
   const cost = edit ? Object.entries(edit.lines).reduce((s, [id, v]) => s + (Number(v) || 0) * (items.find((i) => i.itemId === id)?.costPaise ?? 0), 0) : 0;
   return (
     <Screen title="Menus & recipes" footer={can('inventory.manage') ? <BigButton icon="plus" label="New menu" onPress={() => open()} /> : undefined}>
@@ -45,7 +45,7 @@ export default function Packages() {
         <Card key={p.id} title={p.name} tag={`${KINDS.find((k) => k.value === p.kind)?.label} · ${formatINR(p.platePaise)} per plate`} onPress={can('inventory.manage') ? () => open(p) : undefined}>
           <View className="flex-row items-center gap-2">
             <Badge tone={p.foodCostPct !== null && p.foodCostPct > 35 ? 'peach' : 'green'} icon="chart-pie" label={`Food cost ${p.foodCostPct ?? '—'}%`} />
-            <AppText variant="caption" tone="muted">{formatINR(p.foodCostPaise)} raw material / plate · {p.lines.length} items</AppText>
+            <AppText variant="caption" tone="muted">{formatINR(p.foodCostPaise)} raw material / plate · {many(p.lines.length, 'item')}</AppText>
           </View>
         </Card>
       ))}

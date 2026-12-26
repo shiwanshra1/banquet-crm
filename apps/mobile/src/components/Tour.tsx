@@ -1,38 +1,40 @@
 import { useEffect, useState } from 'react';
 import { Modal, View } from 'react-native';
-import { usePathname } from 'expo-router';
+import { useSegments } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, useTheme } from '@/theme';
 import { useSession } from '@/lib/session';
-import { TOURS, type TourStep } from '@/lib/tours';
+import { pageOf, TOURS, type TourStep } from '@/lib/tours';
 import { AppText } from './AppText';
 import { BigButton } from './BigButton';
 import { Icon } from './Icon';
 
 const keyFor = (uid: string) => `tours:${uid}`;
 const seen = async (uid: string): Promise<string[]> => JSON.parse((await AsyncStorage.getItem(keyFor(uid)).catch(() => null)) ?? '[]') as string[];
+/** Pages seen before anyone has a hotel, or has even signed in. Their cards cannot wait for those. */
+const EARLY = ['/sign-in', '/consent', '/onboarding', '/join'];
 /** Show every first-time card again (from the menu). */
 export const replayTours = (uid: string) => AsyncStorage.removeItem(keyFor(uid));
 
 /**
- * First-time cards: the first time a person opens a main page, one to four small cards explain it, each
+ * First-time cards: the first time a person opens any page, one to four small cards explain it, each
  * pointing at the part it talks about. Shown once per person; "Skip" ends that page's cards.
  * Look adapted from Uiverse.io by LeryLey (MIT License, Copyright (c) LeryLey (Ley Lery)),
  * redrawn for React Native: https://uiverse.io/LeryLey/silent-horse-11
  */
 export function TourHost() {
   useTheme();
-  const path = usePathname();
+  const path = pageOf(useSegments());
   const insets = useSafeAreaInsets();
   const { me, org, can } = useSession();
-  const uid = me?.user.uid;
+  const uid = me?.user.uid ?? (path === '/sign-in' ? 'phone' : undefined);
   const [run, setRun] = useState<{ path: string; steps: TourStep[]; i: number } | null>(null);
   useEffect(() => {
     setRun(null);
     const steps = TOURS[path]?.filter((s) => !s.need || can(s.need));
-    if (!uid || !org || !me?.user.consent || !steps?.length) return;
+    if (!uid || !steps?.length || (!EARLY.includes(path) && (!org || !me?.user.consent))) return;
     let live = true;
     // Let the page arrive first; a card over a moving page is hard to follow.
     const t = setTimeout(() => {

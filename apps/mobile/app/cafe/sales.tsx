@@ -12,7 +12,7 @@ export default function Sales() {
   return (
     <Screen title="Cafe sales">
       <DateField label="Day" value={date} onChange={setDate} allowPast />
-      {!data ? <Pending error={error} onRetry={refresh} shape={['stats', 'list']} /> : (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['total', 'rows']} /> : (
         <>
           <Card quiet>
             <AppText variant="tag" tone="muted" caps>Total incl. GST</AppText>

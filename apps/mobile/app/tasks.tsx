@@ -45,7 +45,7 @@ export default function Tasks() {
   return (
     <Screen title="Tasks" footer={manager ? <BigButton icon="plus" label="New task" onPress={() => setAdd({ title: '', dueDate: today })} /> : undefined}>
       <Segmented options={[{ value: 'open', label: 'To do' }, { value: 'done', label: 'Done' }]} value={status} onChange={setStatus} />
-      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : data.tasks.length ? (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['checks']} /> : data.tasks.length ? (
         data.tasks.map((t) => (
           <View key={t.id} className="flex-row items-center gap-2 rounded-card border border-border bg-surface px-4 py-2">
             <PressScale onPress={() => void toggle(t)} accessibilityRole="checkbox" accessibilityState={{ checked: t.status === 'done' }} accessibilityLabel={t.title} className="h-12 w-12 items-center justify-center">

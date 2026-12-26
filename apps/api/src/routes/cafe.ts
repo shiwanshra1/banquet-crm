@@ -202,7 +202,13 @@ cafe.get('/orders', async (c) => {
   return c.json({ date, orders, ...(money ? { salesPaise: orders.filter((o) => o.status === 'paid').reduce((s, o) => s + o.totalPaise, 0), byMethod } : {}) });
 });
 
-cafe.get('/orders/:id', async (c) => c.json({ order: await loadOrder(c, c.req.param('id')) }));
+/** The last discount asked for on this order and what the manager said, so the bill can show it. */
+async function withDiscountAsk(c: Context<AppEnv>, o: OrderOut) {
+  const a = await first<{ status: string; amount_paise: number; decision_note: string }>(c.env.DB, "SELECT status, amount_paise, decision_note FROM approvals WHERE org_id = ? AND kind = 'discount' AND ref_id = ? ORDER BY requested_at DESC LIMIT 1", c.get('orgId'), o.id);
+  return a ? { ...o, discountAsk: { status: a.status, amountPaise: a.amount_paise, note: a.decision_note } } : o;
+}
+
+cafe.get('/orders/:id', async (c) => c.json({ order: await withDiscountAsk(c, await loadOrder(c, c.req.param('id'))) }));
 
 cafe.post('/orders/:id/lines', async (c) => {
   const { lines } = parse(OrderLinesInput, await c.req.json());
@@ -287,7 +293,7 @@ cafe.post('/kitchen/:lineId/served', async (c) => {
 cafe.get('/orders/:id/bill', async (c) => {
   const o = await loadOrder(c, c.req.param('id'));
   const org = await first<{ name: string; upi_id: string | null }>(c.env.DB, 'SELECT name, upi_id FROM orgs WHERE id = ?', c.get('orgId'));
-  return c.json({ order: o, upi: org?.upi_id && o.totalPaise > 0 ? upiLink({ upiId: org.upi_id, payeeName: org.name, amountPaise: o.totalPaise, note: `Bill ${o.tableName ?? ''}`.trim(), ref: o.id }) : undefined });
+  return c.json({ order: await withDiscountAsk(c, o), upi: org?.upi_id && o.totalPaise > 0 ? upiLink({ upiId: org.upi_id, payeeName: org.name, amountPaise: o.totalPaise, note: `Bill ${o.tableName ?? ''}`.trim(), ref: o.id }) : undefined });
 });
 
 /**

@@ -5,7 +5,7 @@ import { AppText, Badge, BigButton, Card, DateField, Divider, Icon, KeyValue, Li
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
-import { dateLabel, formatINR, rupeesToPaise } from '@/lib/format';
+import { dateLabel, formatINR, rupeesToPaise, many } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
 import { hhmm } from '@/lib/labels3';
 import type { DaySummary } from '@/lib/types3';
@@ -25,7 +25,7 @@ export default function NightAudit() {
     const r = await run(() => api.post(`/v1/hotel/day-close?date=${date}`, { cashCountedPaise: rupeesToPaise(cash), note, markNoShows: noShows }), 'Day closed');
     if (r) invalidate('/v1/hotel/day-close', '/v1/command', '/v1/rooms');
   };
-  if (!data) return <Screen title="Close the day"><Pending error={error} onRetry={refresh} shape={['stats', 'list', 'form']} /></Screen>;
+  if (!data) return <Screen title="Close the day"><Pending error={error} onRetry={refresh} shape={['field', 'stats', 'rows', 'kv', 'form']} /></Screen>;
   const s = data.summary;
   const counted = rupeesToPaise(cash);
   const diff = counted !== undefined ? counted - s.cashExpectedPaise : undefined;
@@ -45,7 +45,7 @@ export default function NightAudit() {
         <StatTile icon="cash" tone="green" label="Room revenue" value={formatINR(s.rooms.revenuePaise)} sub={`ADR ${formatINR(s.rooms.adrPaise)} · RevPAR ${formatINR(s.rooms.revparPaise)}`} />
       </View>
       <Card tag="Sales by outlet">
-        {s.outlets.length ? s.outlets.map((o) => <KeyValue key={o.outletId ?? o.name} k={`${o.name} (${o.bills} bills)`} v={formatINR(o.salesPaise)} />) : <AppText tone="muted">No bills today.</AppText>}
+        {s.outlets.length ? s.outlets.map((o) => <KeyValue key={o.outletId ?? o.name} k={`${o.name} (${many(o.bills, 'bill')})`} v={formatINR(o.salesPaise)} />) : <AppText tone="muted">No bills today.</AppText>}
       </Card>
       <Card tag="Money collected">
         <KeyValue k="Room bills" v={formatINR(s.collected.roomBillsPaise)} />

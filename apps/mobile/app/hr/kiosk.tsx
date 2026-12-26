@@ -51,7 +51,7 @@ function CodeTab() {
   return (
     <>
       <ErrorBanner error={k ? err : null} onRetry={() => setAgain((n) => n + 1)} />
-      {!k ? <Pending error={err} onRetry={() => setAgain((n) => n + 1)} shape={['hero']} /> : (
+      {!k ? <Pending error={err} onRetry={() => setAgain((n) => n + 1)} shape={['qr']} /> : (
         <Card quiet>
           <View className="items-center gap-4 py-4">
             <QrCode value={`AFC.${k.code}`} label="Attendance QR code" size={220} />

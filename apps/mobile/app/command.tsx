@@ -23,7 +23,7 @@ export default function CommandCentre() {
   const { data, error, refresh, refreshing } = useApi<Command>('/v1/command');
   const [mapMode, setMapMode] = useState<'stay' | 'hk'>('stay');
   const [room, setRoom] = useState<FloorRoom | null>(null);
-  if (!data) return <Screen title="Command centre"><Pending error={error} onRetry={refresh} shape={['segments', 'stats', 'chart', 'rooms']} /></Screen>;
+  if (!data) return <Screen title="Command centre"><Pending error={error} onRetry={refresh} shape={['money', 'heading', 'list', 'heading', 'stats', 'donut']} /></Screen>;
   const m = data.money;
   const floors = [...new Set(data.rooms.floorMap.map((r) => r.floor))].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
   const inbox: { icon: IconName; label: string; n: number; path: string; urgent?: boolean }[] = [

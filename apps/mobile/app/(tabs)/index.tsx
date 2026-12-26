@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppText, ErrorBanner, Icon, Pending, PressScale, PullScroll, SceneHeader, type IconName } from '@/components';
+import { AppText, ErrorBanner, Icon, type IconName, Pending, PressScale, PullScroll, SceneHeader, Skeleton } from '@/components';
 import { color, elevation, useTheme } from '@/theme';
 import { useT } from '@/i18n/context';
 import { useAuth } from '@/lib/auth';
@@ -112,11 +112,11 @@ export default function Home() {
                 </View>
               ) : null}
             </View>
-          ) : null}
+          ) : error ? null : <Skeleton shape={['slide']} />}
         </SceneHeader>
         <View className="gap-2 px-4 pt-4">
           <ErrorBanner error={data ? error : null} onRetry={refresh} />
-          {!data ? <Pending error={error} onRetry={refresh} shape={['hero', 'list']} /> : (
+          {!data ? <Pending error={error} onRetry={refresh} shape={['heading', 'slims']} /> : (
             <>
               <AppText variant="bodyLg" weight="bold" className="pt-2">{waiting.length ? 'Today' : 'All clear for today'}</AppText>
               {waiting.slice(0, 5).map((w: Waiting) => <Slim key={w.key} testID={`wait-${w.key}`} icon={w.icon as IconName} title={w.title} tone={w.level === 'now' ? 'now' : 'blue'} onPress={() => router.push(w.path as never)} />)}

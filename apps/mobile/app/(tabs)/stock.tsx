@@ -87,7 +87,7 @@ export default function Stock() {
           </View>
         }
         ListEmptyComponent={
-          loading ? <Pending error={error} onRetry={refresh} shape={['list']} /> : f === 'buy' && data?.items.length ? (
+          loading ? <Pending error={error} onRetry={refresh} shape={['cards']} /> : f === 'buy' && data?.items.length ? (
             <EmptyState icon="check-decagram-outline" title="Nothing to buy" body="Stock covers the next 7 days of events and usual use." />
           ) : (
             <EmptyState icon="package-variant" title="No items yet" body="Add rice, oil, paneer… with an opening quantity." action={manage ? 'Add item' : undefined} onAction={() => router.push('/stock/new')} />

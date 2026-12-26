@@ -1,7 +1,7 @@
 import type { Permission } from '@atithi/shared';
 import type { IconName } from '@/components';
 
-/** First-time cards. `at` says which part of the screen the card points to. `need` hides a card from people it is not for. */
+/** First-time cards, one entry for every page of the app (a test checks that none is missing). `at` says which part of the screen the card points to. `need` hides a card from people it is not for. */
 export interface TourStep { icon: IconName; title: string; body: string; at: 'top-left' | 'top-right' | 'middle' | 'bottom'; need?: Permission }
 
 export const TOURS: Record<string, TourStep[]> = {
@@ -63,4 +63,42 @@ export const TOURS: Record<string, TourStep[]> = {
   '/stock/packages': [{ icon: 'book-open-variant', title: 'What goes in a plate', body: 'With recipes in place, the app knows how much to buy for each event.', at: 'middle' }],
   '/io': [{ icon: 'file-excel-outline', title: 'Bring your Excel', body: 'Copy rows from Excel and paste them here. You see every mistake before anything is saved.', at: 'middle' }],
   '/feedback': [{ icon: 'star-outline', title: 'Hear from guests', body: 'Print the QR. Happy guests are asked for a Google review, unhappy ones reach you first.', at: 'middle' }],
+  '/sign-in': [{ icon: 'google', title: 'One tap to sign in', body: 'Use the Google account your hotel knows you by. There is no password to remember.', at: 'middle' }],
+  '/consent': [{ icon: 'shield-check-outline', title: 'Your data, your say', body: 'The first switch is needed for the app to work. The others are your choice, and you can change them any time.', at: 'middle' }],
+  '/onboarding': [{ icon: 'hand-wave-outline', title: 'New hotel, or joining one?', body: 'Own the place? Set it up here. Working there? Ask for the property code and join.', at: 'middle' }],
+  '/join': [{ icon: 'account-plus-outline', title: 'Join your hotel', body: 'Type the property code and pick your work. The owner says yes, then the app opens.', at: 'middle' }],
+  '/menu': [{ icon: 'menu', title: 'Every page is here', body: 'You only see pages that are part of your work. Dark mode and Hindi are near the bottom.', at: 'middle' }],
+  '/search': [{ icon: 'magnify', title: 'Find anything', body: 'Type a name, a room number or the last digits of a mobile number.', at: 'bottom' }],
+  '/inbox': [{ icon: 'bell-outline', title: 'Waiting for you', body: 'Late work comes first. Tap a line to go straight to it.', at: 'middle' }],
+  '/activity': [{ icon: 'timeline-text-outline', title: 'Who did what', body: 'Every change with the name and time, newest first.', at: 'middle' }],
+  '/ai': [{ icon: 'robot-happy-outline', title: 'Ask about your business', body: 'Switch this on to ask Claude or ChatGPT about your sales. It can only read, never change anything.', at: 'middle' }],
+  '/booking/new': [{ icon: 'calendar-plus', title: 'Hold or confirm a date', body: 'A hold keeps the date for a short time. Fill the form, check the total, then slide.', at: 'middle' }],
+  '/booking/[id]': [{ icon: 'party-popper', title: 'One event, all in one place', body: 'Call the family, move the date, see the guests and take payments from here.', at: 'middle' }],
+  '/booking/[id]/guests': [{ icon: 'account-group-outline', title: 'Guest list', body: 'Paste the family’s list to add everyone. On the day, open the door tab and tap each guest who arrives.', at: 'middle' }],
+  '/booking/[id]/beo': [{ icon: 'clipboard-text-outline', title: 'For the kitchen', body: 'Plates, menu and raw material for this event. Share it with the staff on WhatsApp.', at: 'middle' }],
+  '/cafe/order/[id]': [{ icon: 'silverware-fork-knife', title: 'Take the order', body: 'Tap dishes to add them, then send to the kitchen. Open the bill when the guest is done.', at: 'bottom' }],
+  '/cafe/sales': [{ icon: 'cash-register', title: 'Sales for a day', body: 'Pick a day to see the total, how people paid and every bill.', at: 'middle' }],
+  '/cafe/setup': [{ icon: 'silverware-variant', title: 'Dishes and tables', body: 'Add dishes with prices, and your tables. Switch a dish off when it is sold out.', at: 'middle' }],
+  '/checkin': [{ icon: 'login-variant', title: 'Start your day', body: 'Scan the code on the entrance phone, or type its 6 digits. Do the same when you leave.', at: 'middle' }],
+  '/customer/[phone]': [{ icon: 'history', title: 'Know your guest', body: 'Past events, stays, cafe visits and calls from this mobile number.', at: 'middle' }],
+  '/enquiries/stats': [{ icon: 'chart-donut', title: 'What calls turn into', body: 'See where people come from, how many book and why others do not.', at: 'middle' }],
+  '/folio/[id]': [{ icon: 'receipt-text-outline', title: 'The room bill', body: 'Everything the guest owes is here. Take the payment first, then slide to check out.', at: 'bottom' }],
+  '/group': [{ icon: 'domain', title: 'All your properties', body: 'Compare today and this month. Tap one to switch to it.', at: 'middle' }],
+  '/hr/kiosk': [{ icon: 'qrcode', title: 'Entrance phone', body: 'Keep this open at the entrance. The code changes by itself, so an old photo of it will not work.', at: 'middle' }],
+  '/hr/payroll': [{ icon: 'cash-multiple', title: 'Salaries', body: 'Worked out from attendance, with advances already taken off. Share it for Excel at the bottom.', at: 'middle' }],
+  '/hr/shifts': [{ icon: 'calendar-clock', title: 'Who works when', body: 'Plan the week here. Each person sees their own shift on Home.', at: 'middle' }],
+  '/hr/staff': [{ icon: 'account-multiple-outline', title: 'Your people', body: 'Add everyone who works here and link their login. Print QR cards for quick check-in.', at: 'middle' }],
+  '/lead/[id]': [{ icon: 'account-search-outline', title: 'Turn a call into a booking', body: 'Call or message from here, move the stage along, then hold the date.', at: 'middle' }],
+  '/lead/new': [{ icon: 'content-paste', title: 'Paste and it fills', body: 'Paste the WhatsApp message at the top. Name, date and guests fill in; check them and save.', at: 'middle' }],
+  '/privacy': [{ icon: 'shield-account-outline', title: 'You are in control', body: 'Get a copy of your data, change your choices or delete your account here.', at: 'middle' }],
+  '/settings': [{ icon: 'cog-outline', title: 'Your hotel’s details', body: 'The name, GST and UPI ID here are printed on bills. Halls and their rates are below.', at: 'middle' }],
+  '/stock/[id]': [{ icon: 'package-variant', title: 'One item', body: 'What is left, how long it will last and every time it moved.', at: 'middle' }],
+  '/stock/count': [{ icon: 'counter', title: 'Count the shelf', body: 'Type what you really see. Leave the rest blank, and the app fixes the difference.', at: 'middle' }],
+  '/stock/move': [{ icon: 'swap-horizontal', title: 'Stock in and out', body: 'Pick what happened at the top, tap the items, type how much and save.', at: 'middle' }],
+  '/stock/movers': [{ icon: 'chart-bar', title: 'Fast and slow items', body: 'Use the ones expiring soon first. Items sitting idle are money stuck on the shelf.', at: 'middle' }],
+  '/stock/new': [{ icon: 'plus-box-outline', title: 'Add an item', body: 'Give the name, unit and what you have now. Set a low mark and the app warns you in time.', at: 'middle' }],
+  '/stock/variance/[bookingId]': [{ icon: 'scale-balance', title: 'Used vs plan', body: 'Compares what the kitchen took with what the menu needed for this event.', at: 'middle' }],
 };
+
+/** The page a person is on, whichever booking or room it shows: ['booking', '[id]', 'beo'] is '/booking/[id]/beo'. */
+export const pageOf = (segments: readonly string[]) => `/${segments.filter((s) => !s.startsWith('(') && s !== 'index').join('/')}`;

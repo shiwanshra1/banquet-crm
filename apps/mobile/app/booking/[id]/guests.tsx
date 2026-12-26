@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { DIETS } from '@atithi/shared';
-import { AppText, Badge, BigButton, ChipPicker, EmptyState, ErrorBanner, Icon, PressScale, Screen, Segmented, Sheet, SwitchRow, TextField, useToast } from '@/components';
+import { AppText, Badge, BigButton, ChipPicker, EmptyState, ErrorBanner, Icon, Pending, PressScale, Screen, Segmented, Sheet, SwitchRow, TextField, useToast } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
@@ -82,7 +82,7 @@ export default function Guests() {
             <TextField label="Find a guest" icon="magnify" value={q} onChangeText={setQ} />
           </View>
         }
-        ListEmptyComponent={<EmptyState icon="account-group-outline" title="No guests yet" body="Paste a list — one guest per line." action="Add guests" onAction={() => setAdd(true)} />}
+        ListEmptyComponent={!data ? <Pending error={error} onRetry={refresh} shape={['people']} /> : <EmptyState icon="account-group-outline" title="No guests yet" body="Paste a list — one guest per line." action="Add guests" onAction={() => setAdd(true)} />}
         renderItem={({ item: g }) => (
           <PressScale
             onPress={mode === 'door' ? () => void toggle(g) : undefined}

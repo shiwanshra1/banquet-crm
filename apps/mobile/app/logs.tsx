@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { addDays, EXPENSE_CATEGORIES, GATE_KINDS, todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, DateField, EmptyState, HoldToConfirm, ListRow, Pending, Screen, Segmented, Sheet, TextField } from '@/components';
+import { AppText, Badge, BigButton, Card, ChipPicker, DateField, EmptyState, HoldToConfirm, ListRow, Pending, Screen, Segmented, Sheet, Skeleton, TextField } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -86,7 +86,7 @@ function Handover() {
 function PettyCash() {
   useTheme();
   const { can } = useSession();
-  const { data } = useApi<{ expenses: Expense[] }>(can('money.view') || can('approvals.manage') ? `/v1/team/expenses?from=${addDays(todayIST(), -30)}` : null);
+  const { data, loading } = useApi<{ expenses: Expense[] }>(can('money.view') || can('approvals.manage') ? `/v1/team/expenses?from=${addDays(todayIST(), -30)}` : null);
   const [form, setForm] = useState<{ category?: string; amount: string; paidTo: string; note: string; method: string; spentOn: IsoDate } | null>(null);
   const { run, busy, fields } = useSubmit();
   const toast = useToast();
@@ -109,7 +109,7 @@ function PettyCash() {
             <ListRow key={e.id} icon="cash" iconBg={color.warningSoft} iconColor={color.warning} title={`${EXPENSE_LABEL[e.category] ?? e.category} · ${formatINR(e.amountPaise)}`} subtitle={`${e.paidTo || e.note || '—'} · ${dateLabel(e.spentOn as IsoDate)} · ${e.byName ?? ''}`} right={<Badge tone={STATUS_TONE[e.status] ?? 'grey'} label={e.status === 'pending' ? 'Waiting' : e.status === 'approved' ? 'OK' : 'Rejected'} />} />
           )) : <AppText tone="muted">Nothing spent yet.</AppText>}
         </Card>
-      ) : null}
+      ) : loading ? <Skeleton shape={['list']} /> : null}
       <Sheet visible={!!form} onClose={() => setForm(null)} title="Petty cash">
         {form ? (
           <>

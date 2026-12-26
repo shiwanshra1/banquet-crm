@@ -104,7 +104,7 @@ export default function BookingScreen() {
   return (
     <Screen title={b?.title ?? 'Booking'} subtitle={b ? `${dateLabel(b.date as never, true)} · ${SLOT_LABEL[b.slot]}` : undefined} onRefresh={refresh}>
       <ErrorBanner error={error} onRetry={refresh} />
-      {!b ? <Pending error={error} onRetry={refresh} shape={['detail', 'actions', 'list']} /> : null}
+      {!b ? <Pending error={error} onRetry={refresh} shape={['detail', 'tiles4', 'timeline', 'text', 'tiles3', 'kv']} /> : null}
       {b ? (
         <>
           <Card quiet={b.status === 'confirmed'}>

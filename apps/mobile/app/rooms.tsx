@@ -105,7 +105,7 @@ export default function Rooms() {
       footer={rooms.length ? <BigButton icon="bed-outline" label="Reserve a room" onPress={() => setAdd({ guestName: '', guestPhone: '', checkIn: today, checkOut: addDays(today, 1), rate: '' })} /> : undefined}
     >
       <Segmented options={[{ value: 'grid', label: '14 nights' }, { value: 'list', label: `Arrivals & in-house (${stays.length})` }]} value={tab} onChange={setTab} />
-      {!rm || !grid ? <Pending error={error ?? gridError} onRetry={() => { refreshRooms(); refresh(); }} shape={['segments', 'rooms']} /> : !rooms.length ? (
+      {!rm || !grid ? <Pending error={error ?? gridError} onRetry={() => { refreshRooms(); refresh(); }} shape={tab === 'grid' ? ['nights'] : ['list']} /> : !rooms.length ? (
         <EmptyState icon="bed-outline" title="No rooms yet" body="Add your rooms once — e.g. 101-110." action={can('org.manage') ? 'Add rooms' : undefined} onAction={() => setNewRooms({ numbers: '101-110', type: 'deluxe', rate: '2500' })} />
       ) : tab === 'grid' ? (
         <Card>

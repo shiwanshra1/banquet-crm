@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { canAssignRole, PERMISSION_LABEL, PERMISSIONS, permissionsOf, ROLE_LABEL, ROLES, type Permission, type Role } from '@atithi/shared';
-import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, ListRow, Pending, QrCode, Screen, Segmented, Sheet, SwitchRow, TextField } from '@/components';
+import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, ListRow, Pending, QrCode, Screen, Segmented, Sheet, Skeleton, SwitchRow, TextField } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -79,7 +79,7 @@ export default function Team() {
     if (await run(() => api.del(`/v1/org/preapproved/${encodeURIComponent(email)}`), 'Removed')) invalidate('/v1/org/preapproved');
   };
 
-  if (!data) return <Screen title="Team"><Pending error={error} onRetry={refresh} shape={['list']} /></Screen>;
+  if (!data) return <Screen title="Team"><Pending error={error} onRetry={refresh} shape={['segments', 'list', 'buttons']} /></Screen>;
   return (
     <Screen title="Team" subtitle={`${data.members.length} people can sign in`}>
       <Segmented options={[{ value: 'people', label: 'People & roles' }, { value: 'join', label: 'How to join' }]} value={tab} onChange={setTab} />
@@ -117,10 +117,11 @@ export default function Team() {
                   <View className="flex-1"><BigButton compact variant="soft" icon="refresh" label="New code" onPress={resetCode} loading={busy} /></View>
                 </View>
               </View>
-            ) : <Pending error={error} onRetry={refresh} shape={['list']} />}
+            ) : <Pending error={error} onRetry={refresh} shape={['qr']} />}
           </Card>
           <Card tag="Skip the approval" title="Pre-approved emails" right={<BigButton compact variant="soft" icon="plus" label="Add" onPress={() => setNewPre({ email: '', role: 'staff' })} />}>
             <AppText variant="caption" tone="muted">When one of these emails signs in with Google, they join straight away with the role you chose.</AppText>
+            {!pre ? <Skeleton shape={['line']} /> : null}
             {pre?.preapproved.map((p) => (
               <ListRow key={p.email} icon={p.usedAt ? 'account-check-outline' : 'email-outline'} iconBg={p.usedAt ? color.successSoft : undefined} iconColor={p.usedAt ? color.success : undefined} title={p.email} subtitle={`${ROLE_LABEL[p.role]}${p.usedAt ? ` · joined ${dateLabel(p.usedAt.slice(0, 10) as never)}` : ' · not joined yet'}`} right={!p.usedAt ? <BigButton compact variant="soft" label="Remove" onPress={() => void delPre(p.email)} /> : undefined} />
             ))}

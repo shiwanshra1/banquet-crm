@@ -40,7 +40,7 @@ function ForecastTab() {
   useTheme();
   const { data, error, refresh } = useApi<Forecast>('/v1/command/forecast');
   const [open, setOpen] = useState<string | null>(null);
-  if (!data) return <Pending error={error} onRetry={refresh} shape={['chart', 'list']} />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['chart', 'rows']} />;
   const n = data.nights;
   return (
     <>
@@ -82,7 +82,7 @@ function TrendTab() {
   useTheme();
   const [days, setDays] = useState<'30' | '90'>('30');
   const { data, error, refresh } = useApi<Daily>(`/v1/command/daily?days=${days}`);
-  if (!data) return <Pending error={error} onRetry={refresh} shape={['chart', 'list']} />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['segments', 'stats', 'chart', 'chart']} />;
   const s = data.series;
   const tot = (d: Daily['series'][number]) => d.roomsPaise + d.fnbPaise + d.banquetPaise;
   const sum = s.reduce((a, d) => a + tot(d), 0);
@@ -106,7 +106,7 @@ function TrendTab() {
 
 function GstTab({ month }: { month: string }) {
   const { data, error, refresh } = useApi<Gst>(`/v1/command/gst?month=${month}`);
-  if (!data) return <Pending error={error} onRetry={refresh} shape={['chart', 'list']} />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['stats', 'kv', 'kv']} />;
   return (
     <>
       <View className="flex-row gap-2">
@@ -129,7 +129,7 @@ function GstTab({ month }: { month: string }) {
 function BudgetTab({ month }: { month: string }) {
   useTheme();
   const { data, error, refresh } = useApi<Budget>(`/v1/command/budget?month=${month}`);
-  if (!data) return <Pending error={error} onRetry={refresh} shape={['chart', 'list']} />;
+  if (!data) return <Pending error={error} onRetry={refresh} shape={['bars', 'bars']} />;
   const r = data.revenue;
   const spent = data.spending.reduce((s, x) => s + x.paise, 0);
   return (

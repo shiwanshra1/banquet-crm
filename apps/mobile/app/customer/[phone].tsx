@@ -17,7 +17,7 @@ interface C360 {
 export default function Customer() {
   const { phone } = useLocalSearchParams<{ phone: string }>();
   const { data, error, refresh } = useApi<C360>(`/v1/customers/${phone}`);
-  if (!data) return <Screen title="Guest"><Pending error={error} onRetry={refresh} shape={['detail', 'stats', 'list']} /></Screen>;
+  if (!data) return <Screen title="Guest"><Pending error={error} onRetry={refresh} shape={['buttons', 'kv', 'list']} /></Screen>;
   return (
     <Screen title={data.name ?? `+91 ${data.phone}`} subtitle={data.name ? `+91 ${data.phone}` : undefined}>
       <View className="flex-row gap-2">

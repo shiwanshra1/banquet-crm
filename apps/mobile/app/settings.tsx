@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SPACE_TYPES } from '@atithi/shared';
-import { AppText, BigButton, Card, ChipPicker, ListRow, Pending, Screen, Sheet, TextField } from '@/components';
+import { AppText, BigButton, Card, ChipPicker, ListRow, Pending, Screen, Sheet, Skeleton, TextField } from '@/components';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
@@ -40,7 +40,7 @@ export default function Settings() {
       setSpace(null);
     }
   };
-  if (!data) return <Screen title="Property"><Pending error={error} onRetry={refresh} shape={['form']} /></Screen>;
+  if (!data) return <Screen title="Property"><Pending error={error} onRetry={refresh} shape={['form', 'list']} /></Screen>;
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   return (
     <Screen title="Property & halls" footer={owner ? <BigButton icon="content-save-outline" label="Save" onPress={save} loading={busy} /> : undefined}>
@@ -59,6 +59,7 @@ export default function Settings() {
         </View>
       </Card>
       <Card title="Halls & spaces" right={owner ? <BigButton compact variant="soft" icon="plus" label="Add" onPress={() => setSpace({ name: '', type: 'hall', min: '0', max: '', plate: '', rent: '0' })} /> : undefined}>
+        {!sp ? <Skeleton shape={['line']} /> : null}
         {(sp?.spaces ?? []).map((s) => (
           <ListRow key={s.id} icon="door" title={s.name} subtitle={`${SPACE_LABEL[s.type]} · up to ${s.capacityMax} · ${formatINR(s.basePlatePaise)}/plate${s.rentPaise ? ` · rent ${formatINR(s.rentPaise)}` : ''}`} onPress={owner ? () => setSpace({ id: s.id, name: s.name, type: s.type as 'hall', min: String(s.capacityMin), max: String(s.capacityMax), plate: paiseToInput(s.basePlatePaise), rent: paiseToInput(s.rentPaise) }) : undefined} />
         ))}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { ZoomIn } from 'react-native-reanimated';
-import { AppText, BigButton, Card, Icon, IconTile, QrCode, Scanner, Screen, Sheet, TextField, useShake } from '@/components';
+import { AppText, BigButton, Card, Icon, IconTile, QrCode, Scanner, Screen, Sheet, Skeleton, TextField, useShake } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { hhmm } from '@/lib/labels3';
@@ -13,7 +13,7 @@ import { useSubmit } from '@/lib/useSubmit';
 /** Staff type the 6-digit code shown on the manager's phone. First time today = check in, next = check out. */
 export default function CheckIn() {
   useTheme();
-  const { data: my } = useApi<MyDay>('/v1/hr/me');
+  const { data: my, loading } = useApi<MyDay>('/v1/hr/me');
   const want = my?.next === 'out' ? 'out' : 'in';
   const { style: wobble, shake } = useShake();
   const [code, setCode] = useState('');
@@ -61,6 +61,7 @@ export default function CheckIn() {
     );
   return (
     <Screen title={want === 'out' ? 'Check out' : 'Check in'} footer={<BigButton icon={want === 'out' ? 'logout-variant' : 'login-variant'} label={want === 'out' ? 'Check out' : 'Check in'} onPress={() => go()} loading={busy} disabled={code.length !== 6} disabledReason="Type all 6 digits, or scan" />}>
+      {!my && loading ? <Skeleton shape={['line']} /> : null}
       {my && !my.staff ? (
         <Card quiet>
           <AppText weight="bold">Your login is not linked to a staff name yet</AppText>

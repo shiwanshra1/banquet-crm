@@ -37,7 +37,7 @@ export default function Cafe() {
         {can('inventory.manage') || can('org.manage') ? <IconTile icon="silverware-variant" label="Menu & tables" onPress={() => router.push('/cafe/setup')} /> : null}
         {today?.salesPaise !== undefined ? <IconTile icon="cash-register" label={`Today ${formatINRShort(today.salesPaise)}`} onPress={() => router.push('/cafe/sales')} /> : null}
       </View>
-      {!data ? <Pending error={error} onRetry={refresh} shape={['tiles']} /> : tables.length ? (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['tables']} /> : tables.length ? (
         <View className="flex-row flex-wrap gap-2">
           {tables.map((t) => (
             <PressScale

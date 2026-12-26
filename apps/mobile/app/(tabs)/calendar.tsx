@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { optionIcon } from '@/components/optionIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { monthDays, slotParts, todayIST, type IsoDate } from '@atithi/shared';
-import { AppText, BigButton, Card, ChipPicker, ErrorBanner, ListRow, MonthGrid, Segmented, StatusBadge } from '@/components';
+import { AppText, BigButton, Card, ChipPicker, ErrorBanner, ListRow, MonthGrid, Segmented, Skeleton, StatusBadge } from '@/components';
 import { color, statusColor, useTheme } from '@/theme';
 import { useSession } from '@/lib/session';
 import { useApi } from '@/lib/store';
@@ -96,7 +96,7 @@ export default function Calendar() {
           })}
         </Card>
       ))}
-      {!forSpaces.length ? <AppText tone="muted">No halls yet. The owner can add one in Menu, Halls.</AppText> : null}
+      {!sp ? <Skeleton shape={['list']} /> : !forSpaces.length ? <AppText tone="muted">No halls yet. The owner can add one in Menu, Halls.</AppText> : null}
       {can('crm.manage') && day >= today ? <BigButton icon="calendar-plus" label="Book this day" onPress={() => router.push(`/booking/new?date=${day}`)} /> : null}
     </ScrollView>
   );

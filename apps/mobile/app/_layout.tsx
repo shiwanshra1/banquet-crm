@@ -11,6 +11,7 @@ import { I18nProvider } from '@/i18n/context';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { SessionProvider, useSession } from '@/lib/session';
 import { ConfirmHost, ToastProvider, TourHost } from '@/components';
+import { pageOf } from '@/lib/tours';
 import { color, ThemeProvider, useTheme } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -36,6 +37,13 @@ function Gate() {
   return null;
 }
 
+/** These pages have a pale top instead of the navy header, so the clock and battery must be dark in light mode. */
+const PALE_TOP = ['/leads', '/calendar', '/stock'];
+function TopBar() {
+  const { scheme } = useTheme();
+  return <StatusBar style={scheme !== 'dark' && PALE_TOP.includes(pageOf(useSegments())) ? 'dark' : 'light'} />;
+}
+
 /** Apple-style push: the new screen slides over, the old one parallaxes behind. */
 function Pages() {
   useTheme();
@@ -58,7 +66,7 @@ export default function RootLayout() {
           <AuthProvider>
             <SessionProvider>
               <ToastProvider>
-                <StatusBar style="light" />
+                <TopBar />
                 <Gate />
                 <Pages />
                 <TourHost />

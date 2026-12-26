@@ -46,7 +46,7 @@ export default function Kitchen() {
   for (const l of data?.lines ?? []) groups.set(l.orderId, [...(groups.get(l.orderId) ?? []), l]);
   return (
     <Screen title="Kitchen" subtitle={data ? `${many(data.lines.length, 'dish', 'dishes')} waiting` : undefined} onRefresh={refresh} refreshing={refreshing} footer={can('inventory.manage') ? <BigButton variant="secondary" icon="food-off-outline" label="Mark a dish sold out" onPress={() => setSold(true)} testID="sold-out" /> : undefined}>
-      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : groups.size ? (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['tickets']} /> : groups.size ? (
         [...groups.values()].map((ls) => {
           const age = Math.round((Date.now() - Date.parse(ls[0]!.createdAt)) / 60_000);
           return (
@@ -68,7 +68,7 @@ export default function Kitchen() {
         <EmptyState icon="chef-hat" title="Nothing waiting" body="New orders appear here when a waiter taps “Send to kitchen”." />
       )}
       <Sheet visible={sold} onClose={() => setSold(false)} title="What can guests order?">
-        {mn ? mn.menu.map((m) => <SwitchRow key={m.id} title={m.name} subtitle={m.active ? undefined : 'Sold out'} value={m.active} onChange={() => void flip(m)} />) : <Pending error={null} onRetry={() => undefined} shape={['list']} />}
+        {mn ? mn.menu.map((m) => <SwitchRow key={m.id} title={m.name} subtitle={m.active ? undefined : 'Sold out'} value={m.active} onChange={() => void flip(m)} />) : <Pending error={null} onRetry={() => undefined} shape={['rows']} />}
       </Sheet>
     </Screen>
   );

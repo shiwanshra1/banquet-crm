@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { AppText, Bar, Card, KeyValue, Pending, Screen, SectionHeader, Segmented, StatTile } from '@/components';
 import { color, useTheme } from '@/theme';
 import { useApi } from '@/lib/store';
-import { formatINR, formatINRShort, monthLabel, SOURCE_LABEL } from '@/lib/format';
+import { formatINR, formatINRShort, monthLabel, SOURCE_LABEL, many } from '@/lib/format';
 import type { MonthReport, SourceReport } from '@/lib/types';
 
 const mLabel = (m: string) => monthLabel(Number(m.slice(0, 4)), Number(m.slice(5, 7)));
@@ -14,7 +14,7 @@ export default function Reports() {
   useTheme();
   const [months, setMonths] = useState<'3' | '6' | '12'>('6');
   const { data, refresh, refreshing, error } = useApi<{ months: MonthReport[]; bySource: SourceReport[] }>(`/v1/reports?months=${months}`);
-  if (!data) return <Screen title="Reports"><Pending error={error} onRetry={refresh} shape={['chart', 'stats', 'list']} /></Screen>;
+  if (!data) return <Screen title="Reports"><Pending error={error} onRetry={refresh} shape={['segments', 'stats', 'stats', 'heading', 'bars', 'heading', 'kv']} /></Screen>;
   const ms = data.months;
   const cur = ms[ms.length - 1]!;
   const prev = ms[ms.length - 2];
@@ -48,7 +48,7 @@ export default function Reports() {
       <SectionHeader n={2} title="This month in detail" />
       <Card>
         <KeyValue k="Event revenue" v={formatINR(cur.eventRevenuePaise)} />
-        <KeyValue k="Cafe sales" v={`${formatINR(cur.cafeSalesPaise)} (${cur.cafeOrders} bills)`} />
+        <KeyValue k="Cafe sales" v={`${formatINR(cur.cafeSalesPaise)} (${many(cur.cafeOrders, 'bill')})`} />
         <KeyValue k="Room revenue" v={formatINR(cur.roomRevenuePaise)} />
         <KeyValue k="Room occupancy" v={pct(cur.roomOccupancyPct)} />
         <KeyValue k="Kitchen issues" v={formatINR(cur.kitchenSpendPaise)} />

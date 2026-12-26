@@ -23,7 +23,7 @@ export default function Count() {
       router.back();
     }
   };
-  if (!data) return <Screen title="Stock count"><Pending error={error} onRetry={refresh} shape={['search', 'list']} /></Screen>;
+  if (!data) return <Screen title="Stock count"><Pending error={error} onRetry={refresh} shape={['line', 'counters']} /></Screen>;
   return (
     <Screen title="Stock count" subtitle={`${filled.length} of ${data.items.length} counted`} footer={can('inventory.manage') ? <BigButton icon="clipboard-check-outline" label="Save count" onPress={save} loading={busy} disabled={!filled.length} disabledReason="Type at least one count" /> : undefined}>
       <AppText tone="muted">Leave blank what you did not count. The app fixes the difference and keeps a record.</AppText>

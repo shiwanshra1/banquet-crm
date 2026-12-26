@@ -12,7 +12,7 @@ export default function Variance() {
   useTheme();
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const { data, error, refresh } = useApi<{ booking: { title: string; plates: number }; rows: Row[]; leakagePaise: number }>(`/v1/inventory/events/${bookingId}/variance`);
-  if (!data) return <Screen title="Used vs plan"><Pending error={error} onRetry={refresh} shape={['stats', 'list']} /></Screen>;
+  if (!data) return <Screen title="Used vs plan"><Pending error={error} onRetry={refresh} shape={['total', 'rows']} /></Screen>;
   return (
     <Screen title="Used vs plan" subtitle={`${data.booking.title} · ${data.booking.plates} plates`}>
       <Card quiet={data.leakagePaise === 0} style={data.leakagePaise ? { backgroundColor: color.warningSoft } : undefined}>

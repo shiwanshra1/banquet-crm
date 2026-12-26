@@ -21,7 +21,7 @@ export default function Inbox() {
   return (
     <Screen title="What needs you" onRefresh={refresh} refreshing={refreshing}>
       <ErrorBanner error={data ? error : null} onRetry={refresh} />
-      {!data ? <Pending error={error} onRetry={refresh} shape={['list']} /> : !data.items.length ? (
+      {!data ? <Pending error={error} onRetry={refresh} shape={['list', 'list']} /> : !data.items.length ? (
         <EmptyState icon="bell-check-outline" title="All clear" body="Nothing is waiting for you right now." />
       ) : (
         [{ tag: 'Do these first', list: now }, { tag: 'Today', list: today }].map(({ tag, list }) => list.length ? (

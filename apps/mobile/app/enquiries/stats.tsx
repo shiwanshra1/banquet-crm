@@ -18,7 +18,7 @@ export default function EnquiryStatsScreen() {
     <Screen title="Enquiry stats" subtitle={s ? `${dateLabel(s.from)} – ${dateLabel(s.to)}` : undefined} onRefresh={refresh} refreshing={refreshing}>
       <Segmented options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} value={range} onChange={setRange} />
       <ErrorBanner error={s ? error : null} onRetry={refresh} />
-      {!s ? <Pending error={error} onRetry={refresh} shape={['stats', 'chart']} /> : (
+      {!s ? <Pending error={error} onRetry={refresh} shape={['stats', 'bars', 'donut', 'kv']} /> : (
         <>
           <View className="flex-row gap-2">
             <StatTile icon="phone-in-talk-outline" label="Enquiries" value={String(s.total)} sub={`${s.salesEnquiries} were sales`} />

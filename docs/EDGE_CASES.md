@@ -104,5 +104,14 @@ Where the app **warns**, the person can still go on. Where it **stops**, going o
 85. About 90 missing Hindi phrases added, with months and am/pm times.
 86. The clock and battery icons are visible on the sign-in screen in light mode.
 
+## Found by walking one full day through all 13 roles (26 Dec 2026)
+87. When the manager answers a discount request, the person who asked sees it on Home, on the order and on the bill, and an approved discount fills itself in.
+88. The clock and battery icons are visible on Leads, Calendar and Stock in light mode.
+89. While halls, guests or stock items are still loading, the page shows its loading shapes instead of saying there are none.
+90. Leave requests show readable dates to the manager.
+91. A new page cannot be added without its first-time tutorial in English and Hindi: a test checks every page.
+92. The four small tiles on a booking or a lead fit "WhatsApp" on one line.
+93. An item's history says "Moved", "Cafe order" or "Purchase order" in words, never an internal code.
+
 ## Not built
 PF/ESI, one booking for several rooms, OTA channel manager, payments collected by the app itself.
