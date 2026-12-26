@@ -10,10 +10,10 @@ const TRIGGER = 56;
 
 /**
  * Pull to refresh with real resistance: the finger moves all the way, the list only 35%. Past the trigger
- * it ticks once; letting go refreshes, letting go early springs back. Give the result to an
- * `Animated.ScrollView` / `Animated.FlatList` (`scrollProps`) inside `<Pull>`.
+ * it ticks once; letting go refreshes, letting go early springs back. `native` must sit directly on the
+ * scroll view: around a plain view it swallows the touch and nothing scrolls.
  */
-export function usePull(onRefresh?: () => void, refreshing = false) {
+function usePull(onRefresh?: () => void, refreshing = false) {
   const y = useSharedValue(0);
   const top = useSharedValue(true);
   const armed = useSharedValue(false);
@@ -52,10 +52,10 @@ export function usePull(onRefresh?: () => void, refreshing = false) {
   const onScroll = useAnimatedScrollHandler((e) => {
     top.value = e.contentOffset.y <= 0;
   });
-  return { y, gesture: Gesture.Simultaneous(pan, native), scrollProps: { onScroll, scrollEventThrottle: 16, overScrollMode: onRefresh ? ('never' as const) : ('auto' as const) }, refreshing };
+  return { y, pan, native, scrollProps: { onScroll, scrollEventThrottle: 16, overScrollMode: onRefresh ? ('never' as const) : ('auto' as const) }, refreshing };
 }
 
-export function Pull({ pull, children }: { pull: ReturnType<typeof usePull>; children: ReactNode }) {
+function Pull({ pull, children }: { pull: ReturnType<typeof usePull>; children: ReactNode }) {
   useTheme();
   const { y, refreshing } = pull;
   const body = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
@@ -65,7 +65,7 @@ export function Pull({ pull, children }: { pull: ReturnType<typeof usePull>; chi
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' }, spin]}>
         <ActivityIndicator animating={refreshing} hidesWhenStopped={false} color={color.action} size={28} />
       </Animated.View>
-      <GestureDetector gesture={pull.gesture}>
+      <GestureDetector gesture={pull.pan}>
         <Animated.View style={[{ flex: 1 }, body]}>{children}</Animated.View>
       </GestureDetector>
     </View>
@@ -77,9 +77,11 @@ export function PullScroll({ onRefresh, refreshing, children, ...rest }: ScrollV
   const pull = usePull(onRefresh, refreshing);
   return (
     <Pull pull={pull}>
-      <Animated.ScrollView {...rest} {...pull.scrollProps}>
-        {children}
-      </Animated.ScrollView>
+      <GestureDetector gesture={pull.native}>
+        <Animated.ScrollView {...rest} {...pull.scrollProps}>
+          {children}
+        </Animated.ScrollView>
+      </GestureDetector>
     </Pull>
   );
 }

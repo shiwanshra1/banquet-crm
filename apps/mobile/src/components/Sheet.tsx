@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,11 +10,13 @@ import { ToastHost } from './Toast';
 
 /**
  * Bottom sheet: slides up with a spring you can catch mid-way. Swipe its top down, tap outside or press
- * Android back to close. The keyboard pushes it up, and messages show above it.
+ * Android back to close. The keyboard pushes it up, and messages show above it. While the keyboard is open,
+ * back and a tap outside only hide the keyboard, so nobody loses what they typed.
  */
 export function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title?: string; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const leave = () => (Keyboard.isVisible() ? Keyboard.dismiss() : onClose());
   const y = useSharedValue(height);
   const h = useSharedValue(1);
   useEffect(() => {
@@ -35,11 +37,11 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
   const body = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const shade = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, Math.max(1, h.value)], [0.45, 0], 'clamp') }));
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={leave} statusBarTranslucent navigationBarTranslucent>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <Animated.View className="absolute inset-0 bg-black" style={shade} />
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
-          <Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={{ flex: 1, minHeight: insets.top + 24 }} />
+          <Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={leave} style={{ flex: 1, minHeight: insets.top + 24 }} />
           <Animated.View onLayout={(e) => (h.value = e.nativeEvent.layout.height)} className="rounded-t-xl bg-surface" style={[{ flexShrink: 1, paddingBottom: insets.bottom + 16 }, body]}>
             <GestureDetector gesture={pan}>
               <View className="px-4 pb-2 pt-2" style={{ minHeight: 40 }}>
