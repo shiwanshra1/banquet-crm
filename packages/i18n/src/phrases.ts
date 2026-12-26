@@ -1748,4 +1748,6 @@ Member (you) = सदस्य (आप)
 New staff sign in with Google, tap “Join a property” and enter this code. You approve each person before they see anything. = नया स्टाफ़ Google से साइन इन करे, “प्रॉपर्टी से जुड़ें” दबाए और यह कोड डाले। आपकी मंज़ूरी के बाद ही उसे कुछ दिखेगा।
 When one of these emails signs in with Google, they join straight away with the role you chose. = इनमें से कोई ईमेल Google से साइन इन करते ही आपके चुने रोल के साथ जुड़ जाएगा।
 All # = सभी #
+Add # row = # लाइन जोड़ें
+Add the # good row = # ठीक लाइन जोड़ें
 `;

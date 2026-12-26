@@ -5,6 +5,7 @@ import { AppText, Badge, BigButton, Card, ChipPicker, DateField, Divider, ListRo
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { pickCsv } from '@/lib/pickCsv';
+import { many } from '@/lib/format';
 import { invalidate, useApi } from '@/lib/store';
 import { useSubmit } from '@/lib/useSubmit';
 
@@ -73,12 +74,9 @@ function ImportTab() {
               {res.errors.length > 20 ? <AppText variant="caption" tone="danger">…and {res.errors.length - 20} more</AppText> : null}
             </Card>
           ) : null}
+          {res?.dryRun && res.ok ? <BigButton variant="success" icon="database-import-outline" label={res.errors.length ? `Add the ${many(res.ok, 'good row')}` : `Add ${many(res.ok, 'row')}`} onPress={() => void go(false)} loading={busy} /> : null}
           {!file ? <TextField label="Or paste rows (from Excel or Google Sheets)" value={text} onChangeText={(v) => { setText(v); setRes(null); }} multiline numberOfLines={8} style={{ minHeight: 160, textAlignVertical: 'top', fontFamily: 'monospace', fontSize: 12 }} placeholder={t.tsv} /> : null}
-          {res?.dryRun && res.ok ? (
-            <BigButton variant="success" icon="database-import-outline" label={res.errors.length ? `Add the ${res.ok} good rows` : `Add ${res.ok} rows`} onPress={() => void go(false)} loading={busy} />
-          ) : (
-            <BigButton icon="check-all" label="Check rows" onPress={() => void go(true)} loading={busy} disabled={text.trim().split('\n').length < 2} disabledReason="Paste the heading row and at least one row" />
-          )}
+          {res?.dryRun && res.ok ? null : <BigButton icon="check-all" label="Check rows" onPress={() => void go(true)} loading={busy} disabled={text.trim().split('\n').length < 2} disabledReason="Paste the heading row and at least one row" />}
         </>
       ) : null}
     </>
