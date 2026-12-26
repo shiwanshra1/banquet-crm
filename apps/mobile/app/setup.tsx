@@ -223,7 +223,7 @@ export default function Setup() {
         ) : (
           <>
             <View className="flex-row gap-2">
-              <View className="flex-1"><TextField label="First floor no." value={plan.fromFloor} onChangeText={(v) => setPlan({ ...plan, fromFloor: v })} keyboardType="number-pad" hint="0 = ground" /></View>
+              <View className="flex-1"><TextField label="First floor no." value={plan.fromFloor} onChangeText={(v) => setPlan({ ...plan, fromFloor: v })} keyboardType="number-pad" hint="0 means ground" /></View>
               <View className="flex-1"><TextField label="How many floors" value={plan.floors} onChangeText={(v) => setPlan({ ...plan, floors: v })} keyboardType="number-pad" /></View>
               <View className="flex-1"><TextField label="Rooms per floor" value={plan.perFloor} onChangeText={(v) => setPlan({ ...plan, perFloor: v })} keyboardType="number-pad" /></View>
             </View>

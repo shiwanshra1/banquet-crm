@@ -2,7 +2,7 @@ import { PHRASES } from './phrases';
 
 /**
  * Hindi for whole phrases. Screens are written in plain English; this turns each phrase into everyday Hindi
- * when Hindi is on. Numbers are taken out first ("3 of 10 taken" is looked up as "# of # taken") and put back
+ * when Hindi is on. Numbers are taken out first, with the thin space Android puts before am/pm ("3 of 10 taken" is looked up as "# of # taken") and put back
  * in order, `{2}` in a translation picks a number when Hindi wants another order, and "A · B" is done part by
  * part. Names, dish names and anything not in the table come back as they are.
  */
@@ -11,8 +11,9 @@ for (const line of PHRASES.split('\n')) {
   const i = line.indexOf('=');
   if (i > 0) TABLE.set(line.slice(0, i).trim().toLowerCase().replace(/#%/g, '#'), line.slice(i + 1).trim());
 }
-const NUM = /[₹~]?\d+(?:[.,:]\d+)*(?:%| ?(?:L|Cr|K|k|am|pm|AM|PM)\b)?/g;
+const NUM = /[₹~]?\d+(?:[.,:]\d+)*(?:%|[ \u00a0\u202f]?(?:L|Cr|K|k|am|pm|AM|PM)\b)?/g;
 const DATE = /^(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun),? )?(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)( \d{4})?$/;
+const MONTH_YEAR = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})$/;
 const MONTH: Record<string, string> = { Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून', Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितंबर', Oct: 'अक्टूबर', Nov: 'नवंबर', Dec: 'दिसंबर' };
 
 function one(text: string): string | undefined {
@@ -22,6 +23,8 @@ function one(text: string): string | undefined {
   if (direct !== undefined) return direct;
   const d = DATE.exec(s);
   if (d) return `${d[1] ? `${TABLE.get(d[1].toLowerCase()) ?? d[1]}, ` : ''}${d[2]} ${MONTH[d[3]!]}${d[4] ?? ''}`;
+  const my = MONTH_YEAR.exec(s);
+  if (my) return `${MONTH[my[1]!]} ${my[2]}`;
   const nums = s.match(NUM);
   if (!nums) return undefined;
   const hit = TABLE.get(s.replace(NUM, '#').toLowerCase());

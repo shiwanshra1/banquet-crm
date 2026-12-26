@@ -40,7 +40,7 @@ export default function NewItem() {
       </View>
       <View className="flex-row gap-2">
         <View className="flex-1"><TextField label="Warn me below" value={reorder} onChangeText={setReorder} keyboardType="decimal-pad" hint="Reorder level" /></View>
-        <View className="flex-1"><TextField label="Shelf life (days)" value={shelf} onChangeText={setShelf} keyboardType="number-pad" hint="0 = doesn't expire" /></View>
+        <View className="flex-1"><TextField label="Shelf life (days)" value={shelf} onChangeText={setShelf} keyboardType="number-pad" hint="0 if it never expires" /></View>
       </View>
     </Screen>
   );

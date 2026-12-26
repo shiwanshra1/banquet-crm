@@ -42,7 +42,7 @@ export default function Payroll() {
           <Card quiet>
             <AppText variant="tag" tone="muted" caps>Total to pay</AppText>
             <AppText variant="display" weight="bold">{formatINR(data.netTotalPaise)}</AppText>
-            <AppText variant="caption" tone="muted">Monthly salaries are counted over {data.workDays} working days. Half day = ½.</AppText>
+            <AppText variant="caption" tone="muted">Monthly salaries are counted over {data.workDays} working days. A half day counts as ½.</AppText>
           </Card>
           {data.rows.map((r) => (
             <Card key={r.staffId} title={r.name} tag={r.title || r.payType} right={<AppText variant="title" weight="bold">{formatINR(r.netPaise)}</AppText>}>

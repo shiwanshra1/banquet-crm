@@ -17,4 +17,11 @@ describe('Hindi phrases', () => {
     expect(hindi('Masala chai')).toBeUndefined();
     expect(hindi('')).toBeUndefined();
   });
+  it('reads a clock time with the thin space Android puts before am and pm', () => {
+    expect(hindi('Cook · in 5:36\u202fam · out 9:10\u202fpm')).toBe('Cook · आए 5:36\u202fam · गए 9:10\u202fpm');
+  });
+  it('knows months, and one of something as well as many', () => {
+    expect(hindi('Dec 2026')).toBe('दिसंबर 2026');
+    for (const s of ['1 bill', '3 bills', '1 item', '2 items', '1 dish waiting', '4 dishes waiting', 'Late 1 day', 'No check-out on 2 days']) expect(hindi(s), s).toMatch(/[\u0900-\u097f]/);
+  });
 });
