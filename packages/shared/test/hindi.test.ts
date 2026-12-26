@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hindi } from '../../i18n/src/hindi';
+import { UNITS } from '../src/models';
 
 describe('Hindi phrases', () => {
   it('finds plain phrases, whatever the capitals', () => {
@@ -19,6 +20,10 @@ describe('Hindi phrases', () => {
   });
   it('reads a clock time with the thin space Android puts before am and pm', () => {
     expect(hindi('Cook · in 5:36\u202fam · out 9:10\u202fpm')).toBe('Cook · आए 5:36\u202fam · गए 9:10\u202fpm');
+  });
+  it('says which month an advance is cut from, and what moved an item in the store', () => {
+    expect(hindi('Cut from salary · Jan 2027')).toBe('सैलरी से कटेगा · जनवरी 2027');
+    for (const s of ['Cafe order', 'Purchase order', 'Moved', '1 property', 'Waiting', 'Not approved', 'Issued · -2.5 kg', ...UNITS.map((u) => `Cost per ${u}`)]) expect(hindi(s), s).toMatch(/[\u0900-\u097f]/);
   });
   it('knows months, and one of something as well as many', () => {
     expect(hindi('Dec 2026')).toBe('दिसंबर 2026');

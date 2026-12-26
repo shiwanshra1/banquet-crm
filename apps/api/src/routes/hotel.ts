@@ -358,6 +358,7 @@ export async function daySummary(db: D1Database, orgId: string, date: string) {
     collected: { roomBillsPaise: folioPay?.v ?? 0, banquetPaise: bookingPay?.v ?? 0, // What guests paid at the table, GST included. Bills put on a room are collected with the room bill.
       fnbPaise: orders.filter((o) => o.method !== 'room').reduce((s, o) => s + o.totalPaise, 0) },
     pettyCashPaise: pettyCash,
+    supplierCashPaise: cashPo?.v ?? 0,
     cashExpectedPaise: orders.reduce((s, o) => s + o.cashPaise, 0) + (cashFolio?.v ?? 0) + (cashBooking?.v ?? 0) - (cashOut?.v ?? 0) - (cashPo?.v ?? 0),
     pending: { notArrived: arrivalsLeft.map((s) => ({ id: s.id, guestName: s.guest_name, room: s.room_number })), notCheckedOut: departuresLeft.map((s) => ({ id: s.id, guestName: s.guest_name, room: s.room_number })) },
   };

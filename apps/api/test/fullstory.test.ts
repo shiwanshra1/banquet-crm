@@ -228,6 +228,7 @@ describe('night: the day is closed', () => {
     await post('store', `/v1/inventory/pos/${id.po}/paid`, { amountPaise: 600000, method: 'cash' });
     const { summary } = await get('accounts', '/v1/hotel/day-close');
     // cafe 630 + room 2,000 + event 50,000 − soap 150 − rice 6,000. A salary advance is not counted: the app does not ask how it was paid.
+    expect(summary.supplierCashPaise).toBe(600000);
     expect(summary.cashExpectedPaise).toBe(63000 + 200000 + 5000000 - 15000 - 600000);
     await post('accounts', '/v1/hotel/day-close', { cashCountedPaise: summary.cashExpectedPaise });
     await stops('closed', 'manager', 'POST', '/v1/hotel/day-close', {});

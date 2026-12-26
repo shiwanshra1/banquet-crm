@@ -52,6 +52,7 @@ export default function NightAudit() {
         <KeyValue k="Banquet payments" v={formatINR(s.collected.banquetPaise)} />
         <KeyValue k="Restaurant & cafe" v={formatINR(s.collected.fnbPaise)} />
         <KeyValue k="Petty cash spent" v={`− ${formatINR(s.pettyCashPaise)}`} />
+        {s.supplierCashPaise ? <KeyValue k="Suppliers paid in cash" v={`− ${formatINR(s.supplierCashPaise)}`} /> : null}
         <Divider />
         <KeyValue k="Cash that should be in the drawer" v={formatINR(s.cashExpectedPaise)} bold />
       </Card>

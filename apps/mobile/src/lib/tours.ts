@@ -64,7 +64,7 @@ export const TOURS: Record<string, TourStep[]> = {
   '/io': [{ icon: 'file-excel-outline', title: 'Bring your Excel', body: 'Copy rows from Excel and paste them here. You see every mistake before anything is saved.', at: 'middle' }],
   '/feedback': [{ icon: 'star-outline', title: 'Hear from guests', body: 'Print the QR. Happy guests are asked for a Google review, unhappy ones reach you first.', at: 'middle' }],
   '/sign-in': [{ icon: 'google', title: 'One tap to sign in', body: 'Use the Google account your hotel knows you by. There is no password to remember.', at: 'middle' }],
-  '/consent': [{ icon: 'shield-check-outline', title: 'Your data, your say', body: 'The first switch is needed for the app to work. The others are your choice, and you can change them any time.', at: 'middle' }],
+  '/consent': [{ icon: 'shield-check-outline', title: 'Your data, your say', body: 'The top part is what the app needs to work. The two switches below are your choice, and you can change them any time.', at: 'middle' }],
   '/onboarding': [{ icon: 'hand-wave-outline', title: 'New hotel, or joining one?', body: 'Own the place? Set it up here. Working there? Ask for the property code and join.', at: 'middle' }],
   '/join': [{ icon: 'account-plus-outline', title: 'Join your hotel', body: 'Type the property code and pick your work. The owner says yes, then the app opens.', at: 'middle' }],
   '/menu': [{ icon: 'menu', title: 'Every page is here', body: 'You only see pages that are part of your work. Dark mode and Hindi are near the bottom.', at: 'middle' }],

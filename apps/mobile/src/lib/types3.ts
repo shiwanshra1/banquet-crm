@@ -65,7 +65,7 @@ export interface DaySummary {
   rooms: { available: number; sold: number; occupancyPct: number; revenuePaise: number; adrPaise: number; revparPaise: number };
   outlets: { outletId: string | null; name: string; bills: number; salesPaise: number }[];
   collected: { roomBillsPaise: number; banquetPaise: number; fnbPaise: number };
-  pettyCashPaise: number; cashExpectedPaise: number;
+  pettyCashPaise: number; /** Missing from an older server. */ supplierCashPaise?: number; cashExpectedPaise: number;
   pending: { notArrived: { id: string; guestName: string; room: string }[]; notCheckedOut: { id: string; guestName: string; room: string }[] };
 }
 export interface BoardRow { id: string; name: string; title: string; department: string; outletId: string | null; assignment: string; state: 'in' | 'left' | 'not_in' | 'off' | 'leave' | 'absent'; inAt?: string; outAt?: string; shift?: string; openTasks: number; doneToday: number; last30: { daysPresent: number; tasksDone: number; enquiries: number } }

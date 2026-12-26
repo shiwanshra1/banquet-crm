@@ -7,7 +7,7 @@ import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
-import { dateLabel, formatINR, rupeesToPaise } from '@/lib/format';
+import { dateLabel, formatINR, rupeesToPaise, readable } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
 import { useToast } from '@/components/Toast';
 import { ago, DEPT_LABEL, EXPENSE_LABEL, hhmm } from '@/lib/labels3';
@@ -218,7 +218,7 @@ function LeaveTab() {
       )}
       {adv?.advances.length ? (
         <Card tag="Salary advances">
-          {adv.advances.map((a) => <ListRow key={a.id} icon="cash-fast" title={`${a.name} · ${formatINR(a.amountPaise)}`} subtitle={`Cut from ${a.deductMonth} salary${a.note ? ` · ${a.note}` : ''}`} right={<Badge tone={STATUS_TONE[a.status] ?? 'grey'} label={a.status} />} />)}
+          {adv.advances.map((a) => <ListRow key={a.id} icon="cash-fast" title={`${a.name} · ${formatINR(a.amountPaise)}`} subtitle={`Cut from salary · ${readable(a.deductMonth)}${a.note ? ` · ${a.note}` : ''}`} right={<Badge tone={STATUS_TONE[a.status] ?? 'grey'} label={LEAVE_WORD[a.status] ?? a.status} />} />)}
         </Card>
       ) : null}
       <Sheet visible={!!leave} onClose={() => setLeave(null)} title={leave ? `${leave.name} · ${leave.kind}` : ''}>

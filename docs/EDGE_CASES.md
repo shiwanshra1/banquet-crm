@@ -112,6 +112,8 @@ Where the app **warns**, the person can still go on. Where it **stops**, going o
 91. A new page cannot be added without its first-time tutorial in English and Hindi: a test checks every page.
 92. The four small tiles on a booking or a lead fit "WhatsApp" on one line.
 93. An item's history says "Moved", "Cafe order" or "Purchase order" in words, never an internal code.
+94. A salary advance says "Waiting" and "Jan 2027", not "pending" and "2027-01".
+95. Close the day lists cash paid to suppliers, so the expected cash can be added up by hand.
 
 ## Not built
 PF/ESI, one booking for several rooms, OTA channel manager, payments collected by the app itself.

@@ -12,7 +12,7 @@ const moves = (): Record<string, { label: string; icon: 'truck-delivery-outline'
   issue: { label: 'Issued', icon: 'silverware-fork-knife' as 'truck-delivery-outline', bg: color.primarySoft, fg: color.primary },
   wastage: { label: 'Wasted', icon: 'delete-variant' as 'truck-delivery-outline', bg: color.dangerSoft, fg: color.danger },
   return: { label: 'Returned', icon: 'keyboard-return' as 'truck-delivery-outline', bg: color.surfaceMuted, fg: color.primary },
-  moved: { label: 'Moved', icon: 'swap-horizontal' as 'truck-delivery-outline', bg: color.primarySoft, fg: color.primary },
+  transfer: { label: 'Moved', icon: 'swap-horizontal' as 'truck-delivery-outline', bg: color.primarySoft, fg: color.primary },
   adjust: { label: 'Count fix', icon: 'clipboard-check-outline' as 'truck-delivery-outline', bg: color.warningSoft, fg: color.warning },
 });
 
@@ -56,10 +56,9 @@ export default function ItemScreen() {
       <Card title="History">
         {data.moves.length ? null : <AppText tone="muted">No movements yet.</AppText>}
         {data.moves.map((m) => {
-          // Stock sent from one store to another is saved as a pair of fixes, noted "Main store → Cafe".
-          const k = moves()[m.type === 'adjust' && m.note.includes(' → ') ? 'moved' : m.type] ?? moves().adjust!;
+          const k = moves()[m.type] ?? moves().adjust!;
           return (
-            <ListRow key={m.id} icon={k.icon} iconBg={k.bg} iconColor={k.fg} title={`${k.label} ${m.qty > 0 ? '+' : ''}${qty(m.qty, unit)}`} subtitle={[dateLabel(m.createdAt.slice(0, 10) as never), m.reason, m.expiresOn ? `expires ${dateLabel(m.expiresOn as never)}` : '', plainNote(m.note)].filter(Boolean).join(' · ')} />
+            <ListRow key={m.id} icon={k.icon} iconBg={k.bg} iconColor={k.fg} title={`${k.label} · ${m.qty > 0 ? '+' : ''}${qty(m.qty, unit)}`} subtitle={[dateLabel(m.createdAt.slice(0, 10) as never), m.reason, m.expiresOn ? `expires ${dateLabel(m.expiresOn as never)}` : '', plainNote(m.note)].filter(Boolean).join(' · ')} />
           );
         })}
       </Card>

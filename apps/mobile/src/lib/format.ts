@@ -15,10 +15,10 @@ export function dateLabel(d: IsoDate, withYear = false): string {
 
 export const monthLabel = (year: number, month: number) => `${MONTHS[month - 1]} ${year}`;
 
-/** "1 bill", "3 bills". */
-/** Some lines from the server carry plain dates (2026-12-28). Show them the way the rest of the app does. */
-export const readable = (text: string) => text.replace(/\d{4}-\d{2}-\d{2}/g, (d) => dateLabel(d as IsoDate));
+/** Some lines from the server carry plain dates (2026-12-28) or months (2027-01). Show them the way the rest of the app does. */
+export const readable = (text: string) => text.replace(/\d{4}-\d{2}-\d{2}/g, (d) => dateLabel(d as IsoDate)).replace(/\b(20\d{2})-(0[1-9]|1[0-2])\b/g, (_, y: string, m: string) => `${MONTHS[Number(m) - 1]} ${y}`);
 
+/** "1 bill", "3 bills". */
 export const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
 /** "Today", "Tomorrow", "in 5 days", "3 days ago". */
