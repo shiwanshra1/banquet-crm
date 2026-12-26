@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useKeepAwake } from 'expo-keep-awake';
 import { AppText, BigButton, Card, EmptyState, Pending, Screen, Sheet, SwitchRow, useToast } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
@@ -13,6 +14,7 @@ interface Line { id: string; orderId: string; tableName?: string; name: string; 
 /** Kitchen display: orders sent from tables, oldest first. Refreshes every 20 seconds; tap Served when it leaves the pass. */
 export default function Kitchen() {
   useTheme();
+  useKeepAwake();
   const { data, refresh, refreshing, error } = useApi<{ lines: Line[] }>('/v1/cafe/kitchen');
   const toast = useToast();
   const { can } = useSession();

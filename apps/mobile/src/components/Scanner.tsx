@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Linking, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { sameScan } from '@atithi/shared';
 import { color, useTheme } from '@/theme';
 import { haptic } from '@/lib/haptics';
 import { AppText } from './AppText';
@@ -9,7 +10,7 @@ import { Icon } from './Icon';
 
 /**
  * Reads QR codes with the camera. Nothing is photographed or saved. The camera asks permission only when this opens.
- * The same code is ignored for four seconds, so holding a card still does not scan it twice.
+ * The same code counts again only after it has been out of sight for four seconds, so a card held still scans once.
  */
 export function Scanner({ onCode, front = false, height = 320 }: { onCode: (code: string) => void; front?: boolean; height?: number }) {
   useTheme();
@@ -32,8 +33,9 @@ export function Scanner({ onCode, front = false, height = 320 }: { onCode: (code
         barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
         onBarcodeScanned={({ data }) => {
           const now = Date.now();
-          if (data === last.current.code && now - last.current.at < 4000) return;
+          const again = sameScan(last.current, data, now);
           last.current = { code: data, at: now };
+          if (again) return;
           haptic('tick');
           onCode(data);
         }}

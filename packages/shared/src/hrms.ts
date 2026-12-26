@@ -15,6 +15,9 @@ export interface AttendanceDay {
 /** Leave kinds that keep a monthly salary whole. */
 export const PAID_LEAVE: readonly string[] = ['casual', 'sick'];
 
+/** Is this the same QR code still in front of the camera? `last.at` is when it was last seen, not when it first appeared. */
+export const sameScan = (last: { code: string; at: number }, code: string, now: number, goneMs = 4000) => code === last.code && now - last.at < goneMs;
+
 /** Hours between check-in and check-out (0 when not checked out), rounded to 0.1 h. */
 export function hoursWorked(a: Pick<AttendanceDay, 'checkInAt' | 'checkOutAt' | 'breakMinutes'>): number {
   if (!a.checkOutAt) return 0;

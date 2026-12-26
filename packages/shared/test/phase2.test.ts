@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { holt, hoursWorked, itemDemand, monthRange, payFor, predictPlates, priceSuggestion, StayInput, toCsv, turnoutModel } from '../src';
+import { holt, hoursWorked, itemDemand, monthRange, payFor, predictPlates, priceSuggestion, sameScan, StayInput, toCsv, turnoutModel } from '../src';
+
+describe('scanning a QR card', () => {
+  it('counts a card held still once, and again after it was away', () => {
+    let last = { code: '', at: 0 };
+    const see = (code: string, at: number) => {
+      const again = sameScan(last, code, at);
+      last = { code, at };
+      return !again;
+    };
+    const held = Array.from({ length: 40 }, (_, i) => see('A', 10_000 + i * 500));
+    expect(held.filter(Boolean)).toHaveLength(1);
+    expect(see('B', 30_000)).toBe(true);
+    expect(see('A', 30_500)).toBe(true);
+    expect(see('A', 35_000)).toBe(true);
+  });
+});
 
 describe('payroll', () => {
   const day = (d: string, status: 'present' | 'half_day' | 'leave' | 'absent' = 'present', h = 9) => ({

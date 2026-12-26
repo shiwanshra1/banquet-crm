@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useKeepAwake } from 'expo-keep-awake';
 import { AppText, Card, ErrorBanner, Icon, Pending, QrCode, RollingNumber, Scanner, Screen, Segmented, SwitchRow } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api, ApiFail } from '@/lib/api';
@@ -9,6 +10,8 @@ import { invalidate } from '@/lib/store';
 
 /** The phone at the entrance. Either staff scan or type the code on it, or it scans the QR card each person carries. */
 export default function Kiosk() {
+  // The phone lies at the entrance untouched, so its screen must not switch off.
+  useKeepAwake();
   const [tab, setTab] = useState<'code' | 'scan'>('code');
   return (
     <Screen title="Attendance" subtitle="Keep this screen open at the entrance">
