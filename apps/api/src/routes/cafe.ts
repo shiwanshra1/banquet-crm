@@ -262,15 +262,18 @@ cafe.post('/orders/:id/kot', async (c) => {
   return c.json({ slip, sent: fresh.length });
 });
 
-/** Kitchen screen: everything sent and not yet served, oldest first. */
+/**
+ * Kitchen screen: everything sent and not yet served, oldest first. A takeaway is often paid before it is cooked,
+ * so it stays for three hours after payment; a paid table has already eaten.
+ */
 cafe.get('/kitchen', async (c) => {
   const sc = scope(c, 'o.outlet_id');
   const rows = await all(
     c.env.DB,
     `SELECT l.id, l.order_id AS orderId, t.name AS tableName, m.name, l.qty, l.note, l.created_at AS createdAt
      FROM order_lines l JOIN orders o ON o.id = l.order_id JOIN menu_items m ON m.id = l.menu_item_id LEFT JOIN cafe_tables t ON t.id = o.table_id
-     WHERE o.org_id = ? AND o.status = 'open' AND l.kot = 'sent'${sc.sql} ORDER BY l.created_at`,
-    c.get('orgId'), ...sc.args,
+     WHERE o.org_id = ? AND (o.status = 'open' OR (o.status = 'paid' AND o.table_id IS NULL AND o.closed_at >= ?)) AND l.kot = 'sent'${sc.sql} ORDER BY l.created_at`,
+    c.get('orgId'), new Date(Date.now() - 3 * 3_600_000).toISOString(), ...sc.args,
   );
   return c.json({ lines: rows });
 });
@@ -317,6 +320,9 @@ cafe.post('/orders/:id/discount-request', async (c) => {
   return c.json({ approvalId: ap.id }, 201);
 });
 
+/** A table pays after eating. Takeaway and room service often pay first, so what the kitchen still has to cook stays on its screen. */
+const servedOnPay = (db: D1Database, o: OrderOut) => db.prepare(`UPDATE order_lines SET kot = 'served' WHERE order_id = ?${o.tableId ? '' : " AND kot != 'sent'"}`).bind(o.id);
+
 /**
  * Settle: closes the order and takes each dish's recipe out of the outlet's store (as kitchen issues). A sale is
  * never blocked by stock: if the books say there is not enough, the item simply shows as short on the reorder list.
@@ -338,7 +344,7 @@ cafe.post('/orders/:id/pay', async (c) => {
   const at = nowIso();
   const r = await db.batch([
     ...(await recipeIssues(db, orgId, o, c.get('caller').uid, at)),
-    db.prepare("UPDATE order_lines SET kot = 'served' WHERE order_id = ?").bind(o.id),
+    servedOnPay(db, o),
     db.prepare("UPDATE orders SET status = 'paid', pay_method = ?, pays_json = ?, discount_paise = ?, guest_phone = COALESCE(?, guest_phone), closed_at = ? WHERE id = ? AND status = 'open'").bind(method, method === 'split' ? JSON.stringify(parts) : null, discount, p.guestPhone || null, at, o.id),
   ]);
   if (!r[r.length - 1]!.meta.changes) throw new ApiError(409, 'closed', 'This bill was just settled.');
@@ -378,7 +384,7 @@ cafe.post('/orders/:id/to-room', async (c) => {
     ...(await recipeIssues(db, orgId, o, c.get('caller').uid, at)),
     db.prepare("INSERT INTO folio_charges (id, org_id, stay_id, kind, description, amount_paise, gst_percent, order_id, created_by, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'open')")
       .bind(newId('fc'), orgId, stay.id, kind, `${outlet?.name ?? 'Restaurant'}${o.tableName ? ` · ${o.tableName}` : ''}`, net, o.gstPercent, o.id, c.get('caller').uid, at, o.id),
-    db.prepare("UPDATE order_lines SET kot = 'served' WHERE order_id = ?").bind(o.id),
+    servedOnPay(db, o),
     db.prepare("UPDATE orders SET status = 'paid', pay_method = 'room', discount_paise = ?, stay_id = ?, closed_at = ? WHERE id = ? AND status = 'open'").bind(Math.min(discountPaise, o.subtotalPaise), stay.id, at, o.id),
   ]);
   if (!r[r.length - 1]!.meta.changes) throw new ApiError(409, 'closed', 'This bill was just settled.');

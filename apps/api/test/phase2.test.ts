@@ -129,6 +129,18 @@ describe('cafe', () => {
     expect(stock.json.items.find((i: { itemId: string }) => i.itemId === milk).onHand).toBe(9.4);
     expect((await call(OWNER, 'GET', '/v1/cafe/orders')).json.salesPaise).toBe(25200);
     expect((await call(WAITER, 'GET', '/v1/cafe/orders')).json.salesPaise).toBeUndefined();
+    expect((await call(CHEF, 'GET', '/v1/cafe/kitchen')).json.lines).toHaveLength(0); // a paid table has eaten
+  });
+
+  it('keeps a takeaway paid up front on the kitchen screen until it is served', async () => {
+    const { id } = (await call(WAITER, 'POST', '/v1/cafe/orders', { guestName: 'Pickup' })).json;
+    await call(WAITER, 'POST', `/v1/cafe/orders/${id}/lines`, { lines: [{ menuItemId: maggi, qty: 1 }] });
+    await call(WAITER, 'POST', `/v1/cafe/orders/${id}/kot`);
+    expect((await call(WAITER, 'POST', `/v1/cafe/orders/${id}/pay`, { method: 'cash' })).json.order.status).toBe('paid');
+    const waiting = (await call(CHEF, 'GET', '/v1/cafe/kitchen')).json.lines;
+    expect(waiting).toHaveLength(1);
+    await call(CHEF, 'POST', `/v1/cafe/kitchen/${waiting[0].id}/served`);
+    expect((await call(CHEF, 'GET', '/v1/cafe/kitchen')).json.lines).toHaveLength(0);
   });
 });
 
@@ -192,7 +204,7 @@ describe('reports and forecasts', () => {
     expect(r.status).toBe(200);
     const thisMonth = r.json.months[r.json.months.length - 1];
     expect(thisMonth.month).toBe(D(0).slice(0, 7));
-    expect(thisMonth.cafeSalesPaise).toBe(24000);
+    expect(thisMonth.cafeSalesPaise).toBe(32000); // the table bill and the takeaway, before GST
     expect(thisMonth.roomRevenuePaise).toBeGreaterThan(0);
     expect((await call(CHEF, 'GET', '/v1/reports')).status).toBe(403);
   });
