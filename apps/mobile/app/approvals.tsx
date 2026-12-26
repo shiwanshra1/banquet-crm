@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { ROLE_LABEL, ROLES, type Role } from '@atithi/shared';
+import { ROLE_LABEL, rolesFor, type Role } from '@atithi/shared';
 import { AppText, Badge, BigButton, Card, ChipPicker, EmptyState, ErrorBanner, Icon, ListRow, Pending, Screen, Segmented, Sheet, TextField } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
+import { useSession } from '@/lib/session';
 import { invalidate, useApi } from '@/lib/store';
 import { formatINR, readable } from '@/lib/format';
 import { useSubmit } from '@/lib/useSubmit';
@@ -14,6 +15,7 @@ import type { IconName } from '@/components';
 /** One inbox for everything that needs the owner's yes: discounts, petty cash, leave, advances, POs, people joining. */
 export default function Approvals() {
   useTheme();
+  const { org } = useSession();
   const [tab, setTab] = useState<'pending' | 'approved' | 'rejected'>('pending');
   const { data, error, refresh, refreshing } = useApi<{ approvals: Approval[]; pendingJoins: number }>(`/v1/team/approvals?status=${tab}`);
   const { data: joins } = useApi<{ requests: JoinReq[] }>(tab === 'pending' ? '/v1/org/join-requests' : null);
@@ -91,7 +93,7 @@ export default function Approvals() {
         {join ? (
           <>
             <AppText tone="muted">{join.email}{join.note ? ` · “${join.note}”` : ''}</AppText>
-            <ChipPicker label="Give them this role" options={ROLES.filter((r) => r !== 'owner').map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={join.pick} onChange={(v) => setJoin({ ...join, pick: v })} scroll />
+            <ChipPicker label="Give them this role" options={rolesFor(org?.venueType).filter((r) => r !== 'owner').map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={join.pick} onChange={(v) => setJoin({ ...join, pick: v })} scroll />
             {outlets.length ? (
               <View className="gap-2">
                 <AppText variant="label" weight="medium" tone="muted">Which outlets can they work in?</AppText>

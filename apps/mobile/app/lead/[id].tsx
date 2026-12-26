@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { invalidate, useApi } from '@/lib/store';
 import { dateLabel, EVENT_LABEL, formatINR, SLOT_LABEL, SOURCE_LABEL, STAGE_LABEL } from '@/lib/format';
 import { callPhone, whatsApp } from '@/lib/links';
+import { useSession } from '@/lib/session';
 import { useSubmit } from '@/lib/useSubmit';
 import type { LeadWithScore } from '@/lib/types';
 
@@ -22,6 +23,8 @@ export default function LeadDetail() {
   const [lostOpen, setLostOpen] = useState(false);
   const [reason, setReason] = useState('');
   const l = data?.lead;
+  const homes = useSession().org?.venueType === 'airbnb';
+  const book = () => router.push((homes ? `/homes/book?leadId=${id}` : `/booking/new?leadId=${id}`) as never);
 
   const setStage = async (stage: string, lostReason?: string) => {
     const ok = await run(() => api.patch(`/v1/leads/${id}`, { stage, lostReason }), `Moved to ${STAGE_LABEL[stage]}`);
@@ -31,7 +34,7 @@ export default function LeadDetail() {
     }
   };
   const message = l
-    ? `Namaste ${l.name.split(' ')[0]} ji, thank you for your enquiry${l.eventDate ? ` for ${dateLabel(l.eventDate, true)}` : ''}. When can you visit to see the venue?`
+    ? `Namaste ${l.name.split(' ')[0]} ji, thank you for your enquiry${l.eventDate ? ` for ${dateLabel(l.eventDate, true)}` : ''}. ${homes ? 'How many nights would you like to stay?' : 'When can you visit to see the venue?'}`
     : '';
 
   return (
@@ -59,12 +62,12 @@ export default function LeadDetail() {
             <IconTile icon="phone-outline" label="Call" onPress={() => callPhone(l.phone)} />
             <IconTile icon="whatsapp" label="WhatsApp" onPress={() => whatsApp(l.phone, message)} />
             <IconTile icon="history" label="History" onPress={() => router.push(`/customer/${l.phone}`)} />
-            {l.stage !== 'won' && l.stage !== 'lost' ? <IconTile icon="calendar-plus" label="Book" onPress={() => router.push(`/booking/new?leadId=${l.id}`)} /> : null}
+            {l.stage !== 'won' && l.stage !== 'lost' ? <IconTile icon="calendar-plus" label="Book" onPress={book} /> : null}
           </View>
           <Card title="Details">
             <KeyValue k="Phone" v={`+91 ${l.phone}`} />
             <KeyValue k="Date" v={l.eventDate ? `${dateLabel(l.eventDate, true)}${l.dateFlexible ? ' (flexible)' : ''}` : 'Not fixed'} />
-            <KeyValue k="Slot" v={l.slot ? SLOT_LABEL[l.slot]! : '—'} />
+            {homes ? null : <KeyValue k="Slot" v={l.slot ? SLOT_LABEL[l.slot]! : '—'} />}
             <KeyValue k="Guests" v={l.guests ? String(l.guests) : '—'} />
             <KeyValue k="Budget" v={l.budgetPaise ? formatINR(l.budgetPaise) : '—'} />
             {l.firstResponseMinutes !== undefined ? <KeyValue k="First reply" v={l.firstResponseMinutes < 60 ? `${l.firstResponseMinutes} min` : `${Math.round(l.firstResponseMinutes / 60)} h`} /> : null}
@@ -77,7 +80,7 @@ export default function LeadDetail() {
           </Card>
           <Card title="Stage">
             <ChipPicker
-              options={LEAD_STAGES.filter((s) => s !== 'won').map((s) => ({ value: s, label: STAGE_LABEL[s]! }))}
+              options={LEAD_STAGES.filter((s) => s !== 'won' && !(homes && (s === 'site_visit' || s === 'tasting' || s === 'hold'))).map((s) => ({ value: s, label: STAGE_LABEL[s]! }))}
               value={l.stage === 'won' ? undefined : l.stage}
               onChange={(s) => (s === 'lost' ? setLostOpen(true) : void setStage(s))}
             />
@@ -91,7 +94,7 @@ export default function LeadDetail() {
             </Card>
           ) : null}
           {l.stage !== 'won' && l.stage !== 'lost' ? (
-            <BigButton icon="calendar-plus" label="Hold a date / book" onPress={() => router.push(`/booking/new?leadId=${l.id}`)} testID="book-lead" />
+            <BigButton icon="calendar-plus" label={homes ? 'Book a home' : 'Hold a date / book'} onPress={book} testID="book-lead" />
           ) : null}
         </>
       ) : null}

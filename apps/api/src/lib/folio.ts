@@ -25,10 +25,11 @@ export const STAY_SELECT = `SELECT s.*, r.number AS room_number, r.type AS room_
  * The room bill. `until` prices the stay as if the guest left on that date (used to check the balance before
  * check-out). After check-out the lines saved with the invoice are used, so a price change cannot rewrite it.
  */
-export async function folio(db: D1Database, orgId: string, stayId: string, until?: string) {
+export async function folio(db: D1Database, orgId: string, stayId: string, until?: string, ratePaise?: number) {
   const row = await first<Record<string, unknown>>(db, `${STAY_SELECT} WHERE s.id = ? AND s.org_id = ?`, stayId, orgId);
   if (!row) throw notFound('Stay');
   if (until) row.check_out = until;
+  if (ratePaise !== undefined) row.rate_paise = ratePaise;
   const stay = stayOut(row);
   const org = await first<Record<string, unknown>>(db, 'SELECT name, legal_name, address, city, state, pincode, gstin, phone, email, meal_cp_paise, meal_map_paise, meal_ap_paise FROM orgs WHERE id = ?', orgId);
   const n = Number(stay.nights);

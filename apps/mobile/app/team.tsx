@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { router } from 'expo-router';
-import { canAssignRole, PERMISSION_LABEL, PERMISSIONS, permissionsOf, ROLE_LABEL, ROLES, type Permission, type Role } from '@atithi/shared';
+import { canAssignRole, PERMISSION_LABEL, PERMISSIONS, permissionsOf, ROLE_LABEL, rolesFor, type Permission, type Role } from '@atithi/shared';
 import { AppText, Badge, BigButton, Card, ChipPicker, Divider, HoldToConfirm, Icon, ListRow, Pending, QrCode, Screen, Segmented, Sheet, Skeleton, SwitchRow, TextField } from '@/components';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
@@ -28,6 +28,7 @@ const ROLE_HINT: Record<Role, string> = {
   accounts: 'Money, GST, payroll and reports',
   hr: 'Staff, attendance, leave, payroll',
   staff: 'Their own day, tasks and check-in',
+  caretaker: 'The homes you give them: guests, cleaning, repairs. No earnings',
 };
 
 type Edit = { m: Member3; role: Role; dept: string; outlets: string[] | null; custom: boolean; perms: Permission[] };
@@ -46,7 +47,7 @@ export default function Team() {
   const [edit, setEdit] = useState<Edit | null>(null);
   const [newPre, setNewPre] = useState<{ email: string; role: Role; department?: string } | null>(null);
   const outlets = ol?.outlets.filter((o) => o.active) ?? [];
-  const assignable = ROLES.filter((r) => myRole && canAssignRole(myRole, r));
+  const assignable = rolesFor(org?.venueType).filter((r) => myRole && canAssignRole(myRole, r));
 
   const shareCode = (code: string) =>
     void Share.share({ message: `Join ${org?.name} on AtithiFlow.\n1. Install the app and sign in with Google\n2. Tap “Join a property”\n3. Enter the property code: ${code}\nThe owner will approve you.` });
@@ -119,7 +120,7 @@ export default function Team() {
               </View>
             ) : <Pending error={error} onRetry={refresh} shape={['qr']} />}
           </Card>
-          <Card tag="Skip the approval" title="Pre-approved emails" right={<BigButton compact variant="soft" icon="plus" label="Add" onPress={() => setNewPre({ email: '', role: 'staff' })} />}>
+          <Card tag="Skip the approval" title="Pre-approved emails" right={<BigButton compact variant="soft" icon="plus" label="Add" onPress={() => setNewPre({ email: '', role: org?.venueType === 'airbnb' ? 'caretaker' : 'staff' })} />}>
             <AppText variant="caption" tone="muted">When one of these emails signs in with Google, they join straight away with the role you chose.</AppText>
             {!pre ? <Skeleton shape={['line']} /> : null}
             {pre?.preapproved.map((p) => (
@@ -132,7 +133,7 @@ export default function Team() {
       <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit ? edit.m.name ?? edit.m.email ?? 'Member' : ''}>
         {edit ? (
           <>
-            <ChipPicker label="Role" options={(edit.m.role === 'owner' && myRole === 'owner' ? ROLES : assignable).map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={edit.role} onChange={(v) => setEdit({ ...edit, role: v, perms: edit.custom ? edit.perms : [...permissionsOf(v)] })} scroll />
+            <ChipPicker label="Role" options={(edit.m.role === 'owner' && myRole === 'owner' ? rolesFor(org?.venueType) : assignable).map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={edit.role} onChange={(v) => setEdit({ ...edit, role: v, perms: edit.custom ? edit.perms : [...permissionsOf(v)] })} scroll />
             <AppText variant="caption" tone="muted">{ROLE_HINT[edit.role]}</AppText>
             <ChipPicker label="Department" options={DEPARTMENTS.map((d) => ({ value: d, label: DEPT_LABEL[d] ?? d }))} value={edit.dept || undefined} onChange={(v) => setEdit({ ...edit, dept: v })} scroll />
             {outlets.length ? (

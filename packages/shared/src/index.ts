@@ -13,3 +13,5 @@ export * from './forecast';
 export * from './phase2';
 export * from './phase3';
 export * from './hotel';
+export * from './homes';
+export * from './admin';

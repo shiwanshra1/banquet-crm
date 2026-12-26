@@ -19,6 +19,8 @@ export interface OrgSummary {
 export interface Me {
   user: { uid: string; email: string | null; name: string | null; consent: { version: string; marketing: boolean; analytics: boolean } | null };
   orgs: OrgSummary[];
+  /** Runs AtithiFlow itself: sees the super admin dashboard. */
+  admin?: boolean;
 }
 
 interface SessionCtx {

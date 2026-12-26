@@ -30,7 +30,7 @@ function Gate() {
       : !me.user.consent ? 'consent'
       : me.orgs.length === 0 ? 'onboarding'
       : null;
-    if (want && first !== want && !(want === 'onboarding' && first === 'join')) router.replace(`/${want}`);
+    if (want && first !== want && !(want === 'onboarding' && (first === 'join' || (first === 'admin' && me?.admin)))) router.replace(`/${want}`);
     else if (!want && me && ['sign-in', 'consent', 'onboarding', 'join'].includes(first) && me.orgs.length > 0 && me.user.consent) router.replace('/');
     void SplashScreen.hideAsync();
   }, [status, ready, me, seg]);

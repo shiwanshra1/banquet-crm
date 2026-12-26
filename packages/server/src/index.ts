@@ -4,6 +4,8 @@ export interface Caller {
   uid: string;
   email?: string;
   name?: string;
+  /** The sign-in provider confirmed that this person owns the email. */
+  emailVerified?: boolean;
 }
 
 const GOOGLE_JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -25,11 +27,12 @@ export async function verifyFirebaseIdToken(token: string, projectId: string, ke
     uid: payload.sub,
     email: typeof payload.email === 'string' ? payload.email : undefined,
     name: typeof payload.name === 'string' ? payload.name : undefined,
+    ...(payload.email_verified === true ? { emailVerified: true } : {}),
   };
 }
 
 /** Local development only: `Bearer dev:<uid>:<email>`. The API refuses it unless AUTH_DEV_BYPASS=1. */
 export function parseDevToken(token: string): Caller | null {
   const m = /^dev:([\w-]{3,64}):([^:\s]+@[^:\s]+)$/.exec(token);
-  return m ? { uid: m[1]!, email: m[2]!, name: m[2]!.split('@')[0] } : null;
+  return m ? { uid: m[1]!, email: m[2]!, name: m[2]!.split('@')[0], emailVerified: true } : null;
 }

@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
 import {
   DecideJoinInput, InviteInput, JoinInput, JoinRequestInput, MemberUpdate, OrgInput, OutletInput, OutletUpdate, PERMISSIONS, PreapproveInput, ProfileInput,
-  SETUP_STEPS, SetupStepInput, SpaceBase, SpaceInput, canAssignRole, effectivePermissions, todayIST, type Role,
+  SETUP_STEPS, SetupStepInput, SpaceBase, SpaceInput, canAssignRole, effectivePermissions, roleAt, todayIST, type Role,
 } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, audit, first, inviteCode, jsonArr, newId, nowIso, setClause } from '../lib/db';
 import { ApiError, notFound, parse, parsePatch } from '../lib/errors';
 import { requireOrg, requirePerm } from '../middleware/auth';
+import { markOpen } from './admin';
 import { z } from 'zod';
 
 /** Routes that do not need a current property: create one, or join one with a code. */
@@ -57,9 +58,11 @@ orgsOpen.post('/join-request', async (c) => {
   const b = parse(JoinRequestInput, await c.req.json());
   const { uid, email, name } = c.get('caller');
   const db = c.env.DB;
-  const o = await first<{ id: string; name: string }>(db, 'SELECT id, name FROM orgs WHERE join_code = ?', b.code);
+  const o = await first<{ id: string; name: string; venue_type: string }>(db, 'SELECT id, name, venue_type FROM orgs WHERE join_code = ?', b.code);
   if (!o) throw new ApiError(404, 'bad_code', 'No property has this code. Check it with your manager.');
   if (await first(db, 'SELECT 1 AS x FROM members WHERE org_id = ? AND uid = ?', o.id, uid)) throw new ApiError(409, 'already_member', 'You are already part of this property.');
+  // Someone who picks a job this kind of property does not have asks for the nearest one instead.
+  const asked = roleAt(o.venue_type, b.role as Role);
   const at = nowIso();
   const pre = email ? await first<{ role: string; department: string | null; outlets_json: string | null }>(db, 'SELECT role, department, outlets_json FROM preapproved WHERE org_id = ? AND email = ? AND used_at IS NULL', o.id, email.toLowerCase()) : null;
   if (pre) {
@@ -73,8 +76,8 @@ orgsOpen.post('/join-request', async (c) => {
   const id = newId('jr');
   try {
     await db.batch([
-      db.prepare('INSERT INTO join_requests (id, org_id, uid, name, email, requested_role, department, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, o.id, uid, name ?? null, email ?? null, b.role, b.department ?? null, b.note, at),
-      audit(db, { orgId: o.id, uid, action: 'join_request', entity: 'join_request', entityId: id, summary: `${name ?? email ?? 'Someone'} asked to join as ${b.role}` }),
+      db.prepare('INSERT INTO join_requests (id, org_id, uid, name, email, requested_role, department, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, o.id, uid, name ?? null, email ?? null, asked, b.department ?? null, b.note, at),
+      audit(db, { orgId: o.id, uid, action: 'join_request', entity: 'join_request', entityId: id, summary: `${name ?? email ?? 'Someone'} asked to join as ${asked}` }),
     ]);
   } catch (e) {
     if (/UNIQUE|constraint/i.test(String(e))) throw new ApiError(409, 'already_requested', 'You have already asked to join. Wait for the owner to approve.');
@@ -121,6 +124,7 @@ async function setupState(db: D1Database, orgId: string, saved: Record<string, b
 org.get('/', async (c) => {
   const o = await first<Record<string, unknown>>(c.env.DB, 'SELECT * FROM orgs WHERE id = ?', c.get('orgId'));
   if (!o) throw notFound('Property');
+  await markOpen(c);
   const saved = JSON.parse(String(o.setup_json ?? '{}')) as Record<string, boolean>;
   return c.json({ org: orgRow(o), role: c.get('role'), perms: c.get('perms'), outlets: c.get('outlets'), setup: await setupState(c.env.DB, c.get('orgId'), saved) });
 });
@@ -206,6 +210,7 @@ org.delete('/members/:uid', requirePerm('org.manage'), async (c) => {
   if (!owners?.n) throw new ApiError(409, 'last_owner', 'A property needs at least one owner.');
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM members WHERE org_id = ? AND uid = ?').bind(c.get('orgId'), target),
+    c.env.DB.prepare('DELETE FROM home_caretakers WHERE org_id = ? AND uid = ?').bind(c.get('orgId'), target),
     c.env.DB.prepare('UPDATE staff SET uid = NULL WHERE org_id = ? AND uid = ?').bind(c.get('orgId'), target),
     audit(c.env.DB, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'member_remove', entity: 'member', entityId: target, summary: 'Removed a team member' }),
   ]);

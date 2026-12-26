@@ -59,6 +59,7 @@ export default function Menu() {
             ))}
           </Card>
         ) : null}
+        {me?.admin ? <Card tag="AtithiFlow"><ListRow icon="shield-crown-outline" title="Super admin" subtitle="All owners, sign-ins and complaints" onPress={() => go('/admin')} testID="menu-admin" /></Card> : null}
         <PinCard />
         {GROUPS.map((g) => {
           const rows = pages.filter((p) => p.group === g);

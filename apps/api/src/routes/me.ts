@@ -3,6 +3,7 @@ import { ConsentInput } from '@atithi/shared';
 import type { AppEnv } from '../env';
 import { all, audit, first, nowIso } from '../lib/db';
 import { ApiError, parse } from '../lib/errors';
+import { isAdmin } from './admin';
 
 export const me = new Hono<AppEnv>();
 
@@ -21,6 +22,7 @@ me.get('/', async (c) => {
         : null,
     },
     orgs,
+    ...(isAdmin(c) ? { admin: true } : {}),
   });
 });
 
@@ -41,7 +43,9 @@ me.get('/export', async (c) => {
   const user = await first(c.env.DB, 'SELECT * FROM users WHERE uid = ?', uid);
   const memberships = await all(c.env.DB, 'SELECT org_id, role, created_at FROM members WHERE uid = ?', uid);
   const activity = await all(c.env.DB, 'SELECT action, entity, entity_id, at FROM audit_log WHERE uid = ? ORDER BY at DESC LIMIT 500', uid);
-  return c.json({ exportedAt: nowIso(), user, memberships, activity });
+  const opened = await all(c.env.DB, 'SELECT org_id, day, role, opens, last_at FROM app_opens WHERE uid = ? ORDER BY day DESC LIMIT 500', uid);
+  const helpMessages = await all(c.env.DB, 'SELECT kind, message, reply, created_at FROM help_requests WHERE uid = ? ORDER BY created_at DESC', uid);
+  return c.json({ exportedAt: nowIso(), user, memberships, activity, opened, helpMessages });
 });
 
 /** Erase my account. Refused while I am the only owner of a property (hand it over or close it first). */
@@ -56,6 +60,9 @@ me.delete('/', async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM members WHERE uid = ?').bind(uid),
     c.env.DB.prepare('DELETE FROM join_requests WHERE uid = ?').bind(uid),
+    c.env.DB.prepare('DELETE FROM app_opens WHERE uid = ?').bind(uid),
+    c.env.DB.prepare('DELETE FROM help_requests WHERE uid = ?').bind(uid),
+    c.env.DB.prepare('DELETE FROM home_caretakers WHERE uid = ?').bind(uid),
     c.env.DB.prepare('UPDATE staff SET uid = NULL WHERE uid = ?').bind(uid),
     ...(c.get('caller').email ? [c.env.DB.prepare('DELETE FROM preapproved WHERE email = ?').bind(c.get('caller').email!.toLowerCase())] : []),
     c.env.DB.prepare('DELETE FROM users WHERE uid = ?').bind(uid),

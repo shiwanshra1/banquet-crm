@@ -6,7 +6,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, useTheme } from '@/theme';
 import { useSession } from '@/lib/session';
-import { pageOf, TOURS, type TourStep } from '@/lib/tours';
+import { HOMES_FIRST, pageOf, TOURS, type TourStep } from '@/lib/tours';
 import { AppText } from './AppText';
 import { BigButton } from './BigButton';
 import { Icon } from './Icon';
@@ -26,14 +26,15 @@ export const replayTours = (uid: string) => AsyncStorage.removeItem(keyFor(uid))
  */
 export function TourHost() {
   useTheme();
-  const path = pageOf(useSegments());
+  const page = pageOf(useSegments());
   const insets = useSafeAreaInsets();
   const { me, org, can } = useSession();
+  const path = page === '/' && org?.venueType === 'airbnb' ? 'homes:/' : page;
   const uid = me?.user.uid ?? (path === '/sign-in' ? 'phone' : undefined);
   const [run, setRun] = useState<{ path: string; steps: TourStep[]; i: number } | null>(null);
   useEffect(() => {
     setRun(null);
-    const steps = TOURS[path]?.filter((s) => !s.need || can(s.need));
+    const steps = (path === 'homes:/' ? HOMES_FIRST : TOURS[path])?.filter((s) => !s.need || can(s.need));
     if (!uid || !steps?.length || (!EARLY.includes(path) && (!org || !me?.user.consent))) return;
     let live = true;
     // Let the page arrive first; a card over a moving page is hard to follow.

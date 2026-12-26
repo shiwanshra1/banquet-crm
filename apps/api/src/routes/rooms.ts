@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { RoomInput, StayChangeInput, StayExtra, StayInput, addDays, daysBetween, invoiceNumber, quoteStay, roomGstPercent, todayIST, type Season } from '@atithi/shared';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
@@ -230,12 +230,12 @@ async function mustBeEmpty(db: D1Database, roomId: string, number: string) {
 }
 
 /** Check in, check out (frees future nights when leaving early) or cancel (frees all nights). */
-rooms.post('/stays/:id/:action{in|out|cancelled}', async (c) => {
+/** `home` is for Airbnb homes only: their own check-out time, and whether a booking site already took the money for the whole stay. */
+export const stayAction = async (c: Context<AppEnv>, id: string, action: 'in' | 'out' | 'cancelled', home?: { outTime: string; sitePaid: boolean }) => {
   const db = c.env.DB;
   const orgId = c.get('orgId');
-  const action = c.req.param('action') as 'in' | 'out' | 'cancelled';
   const body: unknown = await c.req.json().catch(() => ({}));
-  const s = await first<{ id: string; status: string; check_in: string; check_out: string; room_id: string; guest_name: string; id_number: string | null; number: string; hk_status: string }>(db, 'SELECT s.id, s.status, s.check_in, s.check_out, s.room_id, s.guest_name, s.id_number, r.number, r.hk_status FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.org_id = ?', c.req.param('id'), orgId);
+  const s = await first<{ id: string; status: string; check_in: string; check_out: string; room_id: string; guest_name: string; id_number: string | null; number: string; hk_status: string; rate_paise: number }>(db, 'SELECT s.id, s.status, s.check_in, s.check_out, s.room_id, s.guest_name, s.id_number, r.number, r.hk_status, s.rate_paise FROM stays s JOIN rooms r ON r.id = s.room_id WHERE s.id = ? AND s.org_id = ?', id, orgId);
   if (!s) throw notFound('Stay');
   const allowed: Record<string, string[]> = { in: ['reserved'], out: ['in'], cancelled: ['reserved'] };
   if (!allowed[action]!.includes(s.status)) throw new ApiError(409, 'bad_state', `Cannot ${action === 'cancelled' ? 'cancel' : `check ${action}`} a stay that is ${s.status === 'in' ? 'checked in' : s.status === 'out' ? 'checked out' : s.status}.`);
@@ -264,19 +264,23 @@ rooms.post('/stays/:id/:action{in|out|cancelled}', async (c) => {
     if (today > s.check_out) stop('overstay', `${s.guest_name} was due out on ${s.check_out}. Extend the stay to today to charge the extra nights, or check out without them.`, { nights: daysBetween(s.check_out, today) });
     // Leaving well after check-out time: the desk may want to add a late charge first.
     const late = today === s.check_out ? await first<{ t: string; charged: number }>(db, "SELECT check_out_time AS t, (SELECT COUNT(*) FROM folio_charges WHERE stay_id = ? AND voided_reason IS NULL AND lower(description) LIKE '%late%') AS charged FROM orgs WHERE id = ?", s.id, orgId) : null;
+    if (late && home) late.t = home.outTime;
     const clock = new Date(Date.now() + 330 * 60_000).toISOString().slice(11, 16);
     if (late && !late.charged && late.t < '22:00' && clock > `${String(Number(late.t.slice(0, 2)) + 1).padStart(2, '0')}${late.t.slice(2)}`) stop('late_checkout', `It is ${clock}, and check-out was at ${late.t}. To charge for it, go back and add a late check-out charge.`);
     // At least one night is always billed, and that night stays taken.
     const until = today < s.check_out ? (today > s.check_in ? today : addDays(s.check_in, 1)) : s.check_out;
-    const bill = await folio(db, orgId, s.id, until);
-    const due = bill.totals.balancePaise;
+    // A booking site does not pay less because the guest left early, so the same money is spread over fewer nights.
+    const nights = daysBetween(s.check_in, until);
+    const rate = home?.sitePaid ? Math.round((s.rate_paise * daysBetween(s.check_in, s.check_out)) / nights) : s.rate_paise;
+    const bill = await folio(db, orgId, s.id, until, rate);
+    const due = home?.sitePaid && Math.abs(bill.totals.balancePaise) <= nights ? 0 : bill.totals.balancePaise;
     if (due > 0) stop('balance_due', `₹${due / 100} is still to be paid.`, { balancePaise: due });
     if (due < 0) stop('refund_due', `The guest paid ₹${-due / 100} too much. Give it back first.`, { balancePaise: due });
     // One GST invoice number per stay, in sequence. Both steps check the guest is still in, so two taps use one number.
     const prefix = invoiceNumber(0, today).slice(0, -4);
     const r = await db.batch([
       db.prepare("UPDATE orgs SET invoice_seq = invoice_seq + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM stays WHERE id = ? AND status = 'in' AND invoice_no IS NULL)").bind(orgId, s.id),
-      db.prepare("UPDATE stays SET status = 'out', checked_out_at = ?, check_out = ?, left_owing_paise = ?, bill_json = ?, invoice_no = COALESCE(invoice_no, ? || (SELECT printf('%04d', invoice_seq) FROM orgs WHERE id = ?)) WHERE id = ? AND status = 'in'").bind(at, until, Math.max(0, due), JSON.stringify(bill.lines), prefix, orgId, s.id),
+      db.prepare("UPDATE stays SET status = 'out', checked_out_at = ?, check_out = ?, rate_paise = ?, left_owing_paise = ?, bill_json = ?, invoice_no = COALESCE(invoice_no, ? || (SELECT printf('%04d', invoice_seq) FROM orgs WHERE id = ?)) WHERE id = ? AND status = 'in'").bind(at, until, rate, Math.max(0, due), JSON.stringify(bill.lines), prefix, orgId, s.id),
       db.prepare('DELETE FROM room_nights WHERE stay_id = ? AND night >= ?').bind(s.id, until),
       db.prepare("UPDATE rooms SET hk_status = 'dirty', hk_updated_at = ? WHERE id = ? AND hk_status != 'out_of_order'").bind(at, s.room_id),
     ]);
@@ -286,7 +290,8 @@ rooms.post('/stays/:id/:action{in|out|cancelled}', async (c) => {
   if (action !== 'out') await audit(db, { orgId, uid, action: `stay_${action}`, entity: 'stay', entityId: s.id, summary: action === 'in' ? `${s.guest_name} checked in to room ${s.number}` : `Cancelled the room for ${s.guest_name} (${s.check_in})` }).run();
   const row = await first<Record<string, unknown>>(db, `${STAY_SELECT} WHERE s.id = ?`, s.id);
   return c.json({ stay: stayOut(row!) });
-});
+};
+rooms.post('/stays/:id/:action{in|out|cancelled}', (c) => stayAction(c, c.req.param('id'), c.req.param('action') as 'in' | 'out' | 'cancelled'));
 
 // ── Customer 360° ─────────────────────────────────────────────────────────
 /** Everything about one phone number across leads, events, cafe visits and room stays. */

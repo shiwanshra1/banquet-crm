@@ -15,6 +15,7 @@ const VENUES = [
   { value: 'cafe', label: 'Cafe / restaurant', icon: 'coffee-outline' },
   { value: 'hotel', label: 'Hotel', icon: 'bed-outline' },
   { value: 'unified', label: 'All-in-one', icon: 'domain' },
+  { value: 'airbnb', label: 'Airbnb / homestay', icon: 'home-heart' },
 ] as const;
 const SPACE_LABEL: Record<(typeof SPACE_TYPES)[number], string> = { hall: 'Hall', lawn: 'Lawn', terrace: 'Terrace', cafe_zone: 'Cafe zone', room_block: 'Room block' };
 
@@ -28,7 +29,7 @@ interface SpaceDraft {
 /** Step-by-step property setup: details → spaces → checklist (PRD §1A). */
 export default function Onboarding() {
   useTheme();
-  const { reload } = useSession();
+  const { reload, switchOrg, me } = useSession();
   const { run, fields } = useSubmit();
   const { style: shakeStyle, shake } = useShake();
   const [step, setStep] = useState(0);
@@ -41,6 +42,8 @@ export default function Onboarding() {
   const [gst, setGst] = useState('18');
   const [upi, setUpi] = useState('');
   const [spaces, setSpaces] = useState<SpaceDraft[]>([{ name: 'Main Hall', type: 'hall', capacityMax: '500', plate: '1200' }]);
+  const [homes, setHomes] = useState([{ name: '', rate: '', sleeps: '4' }]);
+  const isHomes = venueType === 'airbnb';
   const [err, setErr] = useState<Record<string, string>>({});
 
   const next1 = () => {
@@ -55,6 +58,13 @@ export default function Onboarding() {
     else setStep(2);
   };
   const next2 = () => {
+    if (isHomes) {
+      const i = homes.findIndex((h, j) => h.name.trim().length < 2 || !rupeesToPaise(h.rate) || !(Number(h.sleeps) > 0) || homes.findIndex((x) => x.name.trim().toLowerCase() === h.name.trim().toLowerCase()) !== j);
+      setErr(i >= 0 ? { [`home${i}`]: 'Write a different name for each home, and a price' } : {});
+      if (i >= 0) shake();
+      else setStep(3);
+      return;
+    }
     const bad = spaces.findIndex((s) => s.name.trim().length < 2 || !(Number(s.capacityMax) > 0) || rupeesToPaise(s.plate) === undefined);
     if (bad >= 0) {
       setErr({ [`space${bad}`]: 'Fill name, capacity and plate rate' });
@@ -66,13 +76,21 @@ export default function Onboarding() {
   };
   const create = async () => {
     const ok = await run(() =>
-      api.post('/v1/orgs', {
+      api.post<{ id: string }>('/v1/orgs', {
         name, venueType, city, phone: phone || undefined, gstin: gstin.toUpperCase(), gstPercent: Number(gst) || 0, upiId: upi,
-        spaces: spaces.map((s) => ({ name: s.name, type: s.type, capacityMin: 0, capacityMax: Number(s.capacityMax), basePlatePaise: rupeesToPaise(s.plate) ?? 0, rentPaise: 0 })),
+        spaces: isHomes ? [] : spaces.map((s) => ({ name: s.name, type: s.type, capacityMin: 0, capacityMax: Number(s.capacityMax), basePlatePaise: rupeesToPaise(s.plate) ?? 0, rentPaise: 0 })),
       }),
     );
     if (ok) {
       setDone(true);
+      if (isHomes) {
+        // The new property has to be the open one before its homes are added.
+        switchOrg(ok.id);
+        for (const h of homes) await run(() => api.post('/v1/homes', { name: h.name.trim(), units: [{ name: 'Whole home', sleeps: Number(h.sleeps), ratePaise: rupeesToPaise(h.rate) }] }));
+        await reload();
+        router.replace('/');
+        return;
+      }
       await reload();
       router.replace('/');
       setTimeout(() => router.push('/setup'), 300);
@@ -97,6 +115,7 @@ export default function Onboarding() {
           <IconTile icon="store-plus-outline" label="Set up my property" onPress={() => setStep(1)} testID="create" />
           <IconTile icon="account-key-outline" label="Join a property" onPress={() => router.push('/join')} testID="join" />
         </View>
+        {me?.admin ? <BigButton variant="secondary" icon="shield-crown-outline" label="Super admin" onPress={() => router.push('/admin')} testID="open-admin" /> : null}
         <Card quiet>
           <AppText variant="caption" tone="muted">
             Owners set up the property once. Staff join with a 6-letter code the owner shares from Menu, Logins & roles.
@@ -107,7 +126,7 @@ export default function Onboarding() {
 
   return (
     <Screen
-      title={['', 'Your property', 'Halls & spaces', 'Ready to go'][step]}
+      title={['', 'Your property', isHomes ? 'Your homes' : 'Halls & spaces', 'Ready to go'][step]}
       subtitle={`Step ${step} of 3`}
       back={false}
       actions={<BigButton compact variant="soft" icon="arrow-left" label="Back" onPress={() => setStep(step - 1)} />}
@@ -132,7 +151,28 @@ export default function Onboarding() {
             <TextField label="UPI ID for payments (optional)" value={upi} onChangeText={setUpi} autoCapitalize="none" placeholder="yourname@okaxis" hint="Guests scan a QR to pay you directly. No fees." error={err.upiId ?? fields.upiId} />
           </>
         ) : null}
-        {step === 2 ? (
+        {step === 2 && isHomes ? (
+          <>
+            <AppText tone="muted">Add each flat, villa or house you let. If you let single rooms, add them later from Menu, Add a home.</AppText>
+            {homes.map((h, i) => {
+              const change = (x: Partial<typeof h>) => setHomes(homes.map((o, j) => (j === i ? { ...o, ...x } : o)));
+              return (
+                <Card key={i} tag={`Home ${i + 1}`} quiet>
+                  <View className="gap-2">
+                    <TextField label="Name of the home" value={h.name} onChangeText={(v) => change({ name: v })} placeholder="e.g. Lake Villa" error={err[`home${i}`]} testID={`home-${i}`} />
+                    <View className="flex-row gap-2">
+                      <View className="flex-1"><TextField label="Price per night" prefix="₹" value={h.rate} onChangeText={(v) => change({ rate: v })} keyboardType="decimal-pad" /></View>
+                      <View className="flex-1"><TextField label="Sleeps" value={h.sleeps} onChangeText={(v) => change({ sleeps: v })} keyboardType="number-pad" /></View>
+                    </View>
+                    {homes.length > 1 ? <BigButton compact variant="soft" icon="delete-outline" label="Remove" onPress={() => setHomes(homes.filter((_, j) => j !== i))} /> : null}
+                  </View>
+                </Card>
+              );
+            })}
+            <BigButton variant="secondary" icon="plus" label="Add another home" onPress={() => setHomes([...homes, { name: '', rate: '', sleeps: '4' }])} />
+          </>
+        ) : null}
+        {step === 2 && !isHomes ? (
           <>
             <AppText tone="muted">Add each hall, lawn or area you book separately. You can add more later.</AppText>
             {spaces.map((s, i) => (
@@ -158,9 +198,10 @@ export default function Onboarding() {
         {step === 3 ? (
           <Card title={name} tag={`${VENUES.find((v) => v.value === venueType)?.label ?? ''} · ${city}`} quiet>
             {[
-              ['GST', gstin ? `${gstin.toUpperCase()} · ${gst}%` : `${gst}% (no GSTIN yet)`],
+              ['GST', isHomes && !gstin ? 'Not added to bills (no GSTIN)' : gstin ? `${gstin.toUpperCase()} · ${gst}%` : `${gst}% (no GSTIN yet)`],
               ['UPI', upi || 'Not set — add later for QR payments'],
-              ...spaces.map((s) => [s.name, `${s.capacityMax} guests · ${formatINR(rupeesToPaise(s.plate) ?? 0)}/plate`]),
+              ...(isHomes ? homes.map((h) => [h.name, `${formatINR(rupeesToPaise(h.rate) ?? 0)} a night`]) : []),
+              ...(isHomes ? [] : spaces).map((s) => [s.name, `${s.capacityMax} guests · ${formatINR(rupeesToPaise(s.plate) ?? 0)}/plate`]),
             ].map(([k, v]) => (
               <View key={k} className="flex-row items-center gap-2 py-2">
                 <Icon name="check-circle" size={22} color={color.success} />
@@ -173,7 +214,7 @@ export default function Onboarding() {
               </View>
             ))}
             <AppText variant="caption" tone="muted" className="mt-2">
-              After this: add your first lead, invite your team, and add kitchen items.
+              {isHomes ? 'After this: share your property code with your caretakers, and join your Airbnb calendar.' : 'After this: add your first lead, invite your team, and add kitchen items.'}
             </AppText>
           </Card>
         ) : null}

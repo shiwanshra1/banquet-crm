@@ -39,7 +39,8 @@ const by = (list: any[], key: string, value: unknown) => {
   return x;
 };
 
-const TEAM = ROLES.filter((r) => r !== 'owner');
+// Caretakers belong to Airbnb properties only; their story is in homes.test.ts.
+const TEAM = ROLES.filter((r) => r !== 'owner' && r !== 'caretaker');
 const id: Record<string, string> = {};
 const staff: Record<string, string> = {};
 const room = async (n: string) => by((await get('front_desk', '/v1/rooms')).rooms, 'number', n).id as string;
@@ -249,6 +250,6 @@ describe('night: the day is closed', () => {
   });
 
   it('home, inbox and search open for every role', async () => {
-    for (const role of ROLES) for (const p of ['/v1/dashboard', '/v1/inbox', '/v1/search?q=test', '/v1/hr/me']) expect((await call(role, 'GET', p)).status, `${role} ${p}`).toBe(200);
+    for (const role of ['owner', ...TEAM] as Role[]) for (const p of ['/v1/dashboard', '/v1/inbox', '/v1/search?q=test', '/v1/hr/me']) expect((await call(role, 'GET', p)).status, `${role} ${p}`).toBe(200);
   });
 });

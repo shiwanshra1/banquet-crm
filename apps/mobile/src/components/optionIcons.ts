@@ -36,6 +36,11 @@ const MAP: Record<string, IconName> = {
   discount: 'sale', food: 'silverware-fork-knife', minibar: 'fridge-outline', extra_bed: 'bed-outline', late_checkout: 'clock-alert-outline', early_checkin: 'clock-fast', damage: 'glass-fragile', transfer: 'taxi', misc: 'dots-horizontal',
   ep: 'bed-outline', cp: 'coffee-outline', map: 'food-outline', ap: 'food-variant',
   aadhaar: 'card-account-details-outline', passport: 'passport', driving_licence: 'card-account-details-star-outline', voter_id: 'vote-outline', pan: 'card-text-outline',
+  // Airbnb homes
+  airbnb: 'home-heart', booking: 'web', booking_com: 'web', direct: 'phone-outline', caretaker: 'home-account', good: 'emoticon-happy-outline', small_damage: 'alert-outline', big_damage: 'alert-octagon-outline',
+  whole: 'home-outline', by_room: 'bed-outline', supplies: 'spray-bottle', repair: 'wrench-outline', electricity: 'lightning-bolt-outline', internet: 'wifi', rent: 'key-outline', salary: 'account-cash-outline', site_fee: 'percent-outline',
+  // Messages to AtithiFlow
+  help: 'lifebuoy', idea: 'lightbulb-on-outline',
   // Gate
   visitor: 'account-arrow-right-outline', material_in: 'truck-delivery-outline', material_out: 'truck-fast-outline', delivery: 'truck-delivery-outline', vehicle: 'car-outline', contractor: 'account-hard-hat-outline', key: 'key-variant', parcel: 'package-variant-closed',
 };

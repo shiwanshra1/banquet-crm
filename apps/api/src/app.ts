@@ -16,7 +16,9 @@ import { customers, rooms } from './routes/rooms';
 import { team } from './routes/team';
 import { enquiries } from './routes/enquiries';
 import { stock } from './routes/stock';
+import { admin, help } from './routes/admin';
 import { hotel } from './routes/hotel';
+import { homes, homesPublic } from './routes/homes';
 import { inbox, search } from './routes/search';
 import { command, group, pub } from './routes/command';
 import { download, io } from './routes/io';
@@ -29,6 +31,8 @@ export function createApp() {
 
   // Public pages behind QR codes: read-only menu and guest feedback. No login, no personal data shown.
   app.route('/p', pub);
+  // Taken dates of one Airbnb home, for booking sites to read (secret link, no guest details).
+  app.route('/h', homesPublic);
   // One-time Excel/CSV download links, and the Claude / ChatGPT connector (MCP + OAuth) at the root.
   app.route('/x', download);
   app.route('/', mcp);
@@ -55,6 +59,9 @@ export function createApp() {
   app.route('/v1/enquiries', enquiries);
   app.route('/v1/stock', stock);
   app.route('/v1/hotel', hotel);
+  app.route('/v1/homes', homes);
+  app.route('/v1/help', help);
+  app.route('/v1/admin', admin);
   app.route('/v1/command', command);
   app.route('/v1/group', group);
   app.route('/v1/search', search);

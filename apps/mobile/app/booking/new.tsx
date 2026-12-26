@@ -53,7 +53,7 @@ export default function NewBooking() {
     if (!l) return;
     setClientName(l.name);
     setClientPhone(l.phone);
-    setEventType(l.eventType);
+    setEventType(l.eventType === 'stay' ? 'other' : l.eventType);
     if (l.eventDate) setDate((d) => d ?? l.eventDate);
     if (l.slot) setSlot(l.slot);
     if (l.guests) setGuests(String(l.guests));

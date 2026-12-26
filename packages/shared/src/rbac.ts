@@ -17,6 +17,8 @@ export const ROLES = [
   'housekeeping',
   'maintenance',
   'accounts',
+  /** Looks after some of the homes of an Airbnb property (see homes.ts). Not offered anywhere else. */
+  'caretaker',
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -56,6 +58,8 @@ const MATRIX: Record<Role, readonly Permission[]> = {
   hr: ['events.view', 'hrms.manage', 'guests.manage', 'self.service', 'maintenance.use'],
   accounts: ['money.view', 'reports.view', 'inventory.view', 'hrms.manage', 'self.service', 'events.view'],
   staff: ['events.view', 'guests.manage', 'self.service', 'pos.use', 'enquiry.log', 'maintenance.use'],
+  // The homes are checked one by one: a caretaker only reaches the homes given to them.
+  caretaker: ['self.service'],
 };
 
 export function can(role: Role, permission: Permission): boolean {
@@ -94,6 +98,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   hr: 'HR / floor captain',
   accounts: 'Accounts',
   staff: 'Staff',
+  caretaker: 'Caretaker (Airbnb)',
 };
 
 export const PERMISSION_LABEL: Record<Permission, string> = {

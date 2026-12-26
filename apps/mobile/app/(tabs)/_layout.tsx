@@ -17,7 +17,7 @@ export default function TabsLayout() {
   const { can, role, org, me } = useSession();
   const [quick, setQuick] = useState(false);
   const pages = tabsFor(role, { can, venueType: org?.venueType, properties: me?.orgs.length ?? 1 });
-  const adds = quickFor(role, can);
+  const adds = quickFor(role, can, org?.venueType);
   const bar = ({ state, navigateToTab }: BottomTabBarProps) => {
     const current = state.routes[state.index]?.name;
     const to = (name: string) => {

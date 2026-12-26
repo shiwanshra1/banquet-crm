@@ -40,8 +40,8 @@ export function timeLeft(iso: string): string {
 
 export const SLOT_LABEL: Record<string, string> = { morning: 'Morning', evening: 'Evening', full_day: 'Full day' };
 export const STATUS_LABEL: Record<string, string> = { hold: 'On hold', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', free: 'Free' };
-export const EVENT_LABEL: Record<string, string> = { wedding: 'Wedding', reception: 'Reception', engagement: 'Engagement', birthday: 'Birthday', corporate: 'Corporate', kitty_party: 'Kitty party', religious: 'Puja / religious', other: 'Other' };
-export const SOURCE_LABEL: Record<string, string> = { walk_in: 'Walk-in', phone: 'Phone', whatsapp: 'WhatsApp', instagram: 'Instagram', website: 'Website', wedmegood: 'WedMeGood', justdial: 'Justdial', corporate: 'Corporate', referral: 'Referral' };
+export const EVENT_LABEL: Record<string, string> = { stay: 'Stay', wedding: 'Wedding', reception: 'Reception', engagement: 'Engagement', birthday: 'Birthday', corporate: 'Corporate', kitty_party: 'Kitty party', religious: 'Puja / religious', other: 'Other' };
+export const SOURCE_LABEL: Record<string, string> = { airbnb: 'Airbnb', booking_com: 'Booking.com', walk_in: 'Walk-in', phone: 'Phone', whatsapp: 'WhatsApp', instagram: 'Instagram', website: 'Website', wedmegood: 'WedMeGood', justdial: 'Justdial', corporate: 'Corporate', referral: 'Referral' };
 export const STAGE_LABEL: Record<string, string> = { new: 'New', contacted: 'Contacted', site_visit: 'Site visit', tasting: 'Tasting', hold: 'On hold', won: 'Won', lost: 'Lost' };
 export const UNIT_LABEL: Record<string, string> = { kg: 'kg', g: 'g', l: 'L', ml: 'ml', pcs: 'pcs', packet: 'pkt', bottle: 'btl', box: 'box', dozen: 'dozen' };
 

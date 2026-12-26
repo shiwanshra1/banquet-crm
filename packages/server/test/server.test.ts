@@ -23,7 +23,7 @@ describe('verifyFirebaseIdToken', () => {
 
 describe('parseDevToken', () => {
   it('parses only the dev format', () => {
-    expect(parseDevToken('dev:owner1:o@x.in')).toEqual({ uid: 'owner1', email: 'o@x.in', name: 'o' });
+    expect(parseDevToken('dev:owner1:o@x.in')).toEqual({ uid: 'owner1', email: 'o@x.in', name: 'o', emailVerified: true });
     expect(parseDevToken('eyJhbGciOi')).toBeNull();
   });
 });

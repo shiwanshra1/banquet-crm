@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import {
   AccountInput, DayCloseInput, FloorPlanInput, FolioChargeInput, FolioPaymentInput, GateInput, HkInput, RateSeasonInput, RoomTypeInput, RoomTypeUpdate,
@@ -226,23 +226,24 @@ hotel.post('/charges/:id/void', requirePerm('approvals.manage'), async (c) => {
   return c.json({ ok: true });
 });
 
-hotel.post('/stays/:id/payments', desk, async (c) => {
+export const takePayment = async (c: Context<AppEnv>, id: string) => {
   const b = parse(FolioPaymentInput, await c.req.json());
   const db = c.env.DB;
-  const s = await first<{ status: string; guest_name: string; paid: number }>(db, 'SELECT status, guest_name, (SELECT COALESCE(SUM(amount_paise), 0) FROM folio_payments p WHERE p.stay_id = stays.id) AS paid FROM stays WHERE id = ? AND org_id = ?', c.req.param('id'), c.get('orgId'));
+  const s = await first<{ status: string; guest_name: string; paid: number }>(db, 'SELECT status, guest_name, (SELECT COALESCE(SUM(amount_paise), 0) FROM folio_payments p WHERE p.stay_id = stays.id) AS paid FROM stays WHERE id = ? AND org_id = ?', id, c.get('orgId'));
   if (!s || (s.status === 'cancelled' && !b.refund)) throw notFound('Stay');
   if (b.refund) {
     if (!has(c, 'approvals.manage')) throw new ApiError(403, 'needs_approval', 'Only a manager can give money back.');
     if (b.amountPaise > s.paid) throw new ApiError(400, 'invalid', `Only ₹${s.paid / 100} was paid, so no more than that can go back.`, { fields: { amountPaise: 'More than was paid' } });
   }
   const amount = b.refund ? -b.amountPaise : b.amountPaise;
-  const id = newId('fp');
+  const payId = newId('fp');
   await db.batch([
-    db.prepare('INSERT INTO folio_payments (id, org_id, stay_id, amount_paise, method, reference, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, c.get('orgId'), c.req.param('id'), amount, b.method, b.reference, c.get('caller').uid, nowIso()),
-    audit(db, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'payment', entity: 'stay', entityId: c.req.param('id'), summary: `${b.refund ? 'Gave back' : 'Took'} ₹${b.amountPaise / 100} (${b.method}) ${b.refund ? 'to' : 'from'} ${s.guest_name}` }),
+    db.prepare('INSERT INTO folio_payments (id, org_id, stay_id, amount_paise, method, reference, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(payId, c.get('orgId'), id, amount, b.method, b.reference, c.get('caller').uid, nowIso()),
+    audit(db, { orgId: c.get('orgId'), uid: c.get('caller').uid, action: 'payment', entity: 'stay', entityId: id, summary: `${b.refund ? 'Gave back' : 'Took'} ₹${b.amountPaise / 100} (${b.method}) ${b.refund ? 'to' : 'from'} ${s.guest_name}` }),
   ]);
-  return c.json({ id }, 201);
-});
+  return c.json({ id: payId }, 201);
+};
+hotel.post('/stays/:id/payments', desk, (c) => takePayment(c, c.req.param('id')));
 
 /** Foreign guests in house whose Form C is not marked done (must be filed within 24 hours of arrival). */
 hotel.get('/form-c', desk, async (c) => {

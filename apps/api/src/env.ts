@@ -6,6 +6,8 @@ export interface Env {
   FIREBASE_PROJECT_ID: string;
   /** "1" accepts `Bearer dev:<uid>:<email>`. Never set in production. */
   AUTH_DEV_BYPASS?: string;
+  /** Who runs AtithiFlow: emails with commas between. Set with `wrangler secret put ADMIN_EMAILS`; empty = nobody. */
+  ADMIN_EMAILS?: string;
 }
 
 export interface Vars {

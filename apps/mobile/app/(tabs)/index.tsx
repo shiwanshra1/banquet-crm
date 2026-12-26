@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppText, ErrorBanner, Icon, type IconName, Pending, PressScale, PullScroll, SceneHeader, Skeleton } from '@/components';
+import { AppText, ErrorBanner, HomesHome, Icon, type IconName, Pending, PressScale, PullScroll, SceneHeader, Skeleton } from '@/components';
 import { color, elevation, useTheme } from '@/theme';
 import { useT } from '@/i18n/context';
 import { useAuth } from '@/lib/auth';
@@ -35,6 +35,11 @@ function Slim({ icon, title, right, tone = 'blue', onPress, testID }: { icon: Ic
  * work as one-line cards. Nothing that already has a tab, and no setup chores.
  */
 export default function Home() {
+  const { org } = useSession();
+  return org?.venueType === 'airbnb' ? <HomesHome /> : <HotelHome />;
+}
+
+function HotelHome() {
   useTheme();
   const { t } = useT();
   const { user } = useAuth();

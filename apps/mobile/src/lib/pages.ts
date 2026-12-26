@@ -40,15 +40,26 @@ export const PAGES: Page[] = [
   { path: '/io', group: 'Set up', icon: 'file-excel-outline', title: 'Excel in & out', any: ['org.manage', 'reports.view', 'hrms.manage', 'inventory.manage', 'crm.manage'], words: 'import export csv download' },
   { path: '/ai', group: 'Set up', icon: 'robot-outline', title: 'Claude & ChatGPT', any: ['ai.connect'], words: 'connector mcp' },
   { path: '/activity', group: 'Set up', icon: 'timeline-text-outline', title: 'Activity', any: ['approvals.manage', 'reports.view'], words: 'who did what log' },
+  { path: '/help', group: 'Set up', icon: 'lifebuoy', title: 'Help & complaints', any: [], words: 'support problem contact idea' },
   { path: '/privacy', group: 'Set up', icon: 'shield-account-outline', title: 'Privacy & my data', any: [], words: 'delete account download consent' },
 ];
+/** An Airbnb property has its own pages, and only those pages of the rest of the app that make sense for homes. */
+const HOME_PAGES: Page[] = [
+  { path: '/homes/vacancy', group: 'Daily work', icon: 'calendar-search', title: 'Free nights', any: [], words: 'vacancy available empty booking' },
+  { path: '/homes/money', group: 'Money', icon: 'cash-multiple', title: 'Money by home', any: ['org.manage'], words: 'income cost profit earning spent' },
+  { path: '/homes/edit', group: 'Set up', icon: 'home-plus-outline', title: 'Add a home', any: ['org.manage'], words: 'new property flat villa' },
+  { path: '/homes/settings', group: 'Set up', icon: 'office-building-cog-outline', title: 'Business details', any: ['org.manage'], words: 'phone upi gstin' },
+];
+const HOMES_KEEP = ['/leads', '/approvals', '/tasks', '/logs', '/tickets', '/board', '/hr', '/hr/shifts', '/hr/payroll', '/team', '/group', '/stock', '/stock/places', '/stock/pos', '/stock/count', '/cafe/setup', '/activity', '/help', '/privacy'];
+export const isHomes = (venueType?: string) => venueType === 'airbnb';
 export const GROUPS = ['Daily work', 'Hotel', 'People', 'Money', 'Stock', 'Set up'] as const;
 
 type Can = (p: Permission) => boolean;
 interface Who { can: Can; venueType?: string; properties: number }
 /** Pages this person can open at this property. */
+const pagesAt = (venueType?: string) => (isHomes(venueType) ? [...HOME_PAGES, ...PAGES.filter((p) => HOMES_KEEP.includes(p.path)).map((p) => (p.path === '/cafe/setup' ? { ...p, title: 'Food menu', within: undefined } : p))] : PAGES);
 export const pagesFor = ({ can, venueType, properties }: Who) =>
-  PAGES.filter((p) => (!p.any.length || p.any.some(can)) && (!p.hotel || venueType === 'hotel' || venueType === 'unified') && (!p.many || properties > 1));
+  pagesAt(venueType).filter((p) => (!p.any.length || p.any.some(can)) && (!p.hotel || venueType === 'hotel' || venueType === 'unified') && (!p.many || properties > 1));
 
 /** The menu: pages that are not a tab and not already opened from another page this person has. */
 export const menuFor = (who: Who, tabs: string[]) => {
@@ -61,15 +72,16 @@ const TABS: Record<Role, string[]> = {
   owner: ['/leads', '/calendar', '/stock', '/command'], manager: ['/leads', '/calendar', '/stock', '/command'], sales: ['/leads', '/calendar', '/enquiries', '/tasks'],
   front_desk: ['/rooms', '/calendar', '/housekeeping', '/cafe'], captain: ['/cafe', '/calendar', '/tasks', '/stock'], waiter: ['/cafe', '/calendar', '/tasks', '/enquiries'],
   kitchen: ['/cafe/kitchen', '/calendar', '/stock', '/tasks'], store: ['/stock', '/stock/pos', '/calendar', '/tasks'], housekeeping: ['/housekeeping', '/tickets', '/tasks', '/stock'],
-  maintenance: ['/tickets', '/tasks', '/logs'], hr: ['/hr', '/calendar', '/board', '/tasks'], accounts: ['/reports', '/night-audit', '/stock', '/hr/payroll'], staff: ['/cafe', '/calendar', '/tasks', '/enquiries'],
+  maintenance: ['/tickets', '/tasks', '/logs'], hr: ['/hr', '/calendar', '/board', '/tasks'], accounts: ['/reports', '/night-audit', '/stock', '/hr/payroll'], staff: ['/cafe', '/calendar', '/tasks', '/enquiries'], caretaker: ['/tasks', '/logs'],
 };
+const HOME_TABS = ['/homes/vacancy', '/leads', '/homes/money'];
 export function tabsFor(role: Role | null, who: Who): Page[] {
   const mine = pagesFor(who);
-  const want = [...(role ? TABS[role] : []), '/command', '/calendar', '/tasks', '/logs', '/privacy'];
+  const want = [...(isHomes(who.venueType) ? HOME_TABS : []), ...(role ? TABS[role] : []), '/command', '/calendar', '/tasks', '/logs', '/privacy'];
   return [...new Set(want)].flatMap((p) => mine.filter((x) => x.path === p)).slice(0, 3);
 }
 /** Short words that fit under a tab. */
-export const TAB_WORD: Record<string, string> = { '/cafe': 'Cafe', '/cafe/kitchen': 'Kitchen', '/housekeeping': 'Cleaning', '/hr': 'Staff', '/board': 'Today', '/reports': 'Reports', '/night-audit': 'Day close', '/hr/payroll': 'Payroll', '/stock/pos': 'Orders', '/command': 'Command', '/logs': 'Registers', '/privacy': 'Privacy' };
+export const TAB_WORD: Record<string, string> = { '/homes/vacancy': 'Free nights', '/homes/money': 'Money', '/cafe': 'Cafe', '/cafe/kitchen': 'Kitchen', '/housekeeping': 'Cleaning', '/hr': 'Staff', '/board': 'Today', '/reports': 'Reports', '/night-audit': 'Day close', '/hr/payroll': 'Payroll', '/stock/pos': 'Orders', '/command': 'Command', '/logs': 'Registers', '/privacy': 'Privacy' };
 
 export interface Quick { icon: IconName; label: string; path: string; need: Permission }
 const Q: Record<string, Quick> = {
@@ -85,15 +97,18 @@ const Q: Record<string, Quick> = {
   staff: { icon: 'account-hard-hat-outline', label: 'Add staff', path: '/hr/staff?add=1', need: 'hrms.manage' },
   shift: { icon: 'calendar-clock-outline', label: 'Plan shift', path: '/hr/shifts', need: 'hrms.manage' },
   register: { icon: 'notebook-edit-outline', label: 'Register entry', path: '/logs', need: 'self.service' },
+  stay: { icon: 'calendar-plus', label: 'New booking', path: '/homes/book', need: 'org.manage' },
+  cost: { icon: 'cash-minus', label: 'Money spent', path: '/homes/cost', need: 'self.service' },
   attendance: { icon: 'login-variant', label: 'Attendance', path: '/checkin', need: 'self.service' },
 };
 const QUICK: Record<Role, (keyof typeof Q)[]> = {
   owner: ['lead', 'booking', 'enquiry'], manager: ['lead', 'booking', 'enquiry'], sales: ['lead', 'booking', 'enquiry'], front_desk: ['room', 'enquiry', 'repair'], captain: ['order', 'enquiry', 'repair'],
   waiter: ['order', 'enquiry', 'repair'], kitchen: ['issue', 'waste', 'stockIn'], store: ['stockIn', 'issue', 'waste'], housekeeping: ['repair', 'register', 'attendance'], maintenance: ['repair', 'register', 'attendance'],
   hr: ['staff', 'shift', 'register'], accounts: ['register', 'staff', 'attendance'], staff: ['order', 'enquiry', 'repair'],
+  caretaker: ['register', 'attendance'],
 };
 /** The + button opens three things, chosen by job. */
-export const quickFor = (role: Role | null, can: Can): Quick[] => {
-  const order = [...(role ? QUICK[role] : []), 'order', 'room', 'repair', 'register', 'attendance'];
+export const quickFor = (role: Role | null, can: Can, venueType?: string): Quick[] => {
+  const order = [...(isHomes(venueType) ? ['stay', 'lead', 'cost'] : []), ...(role ? QUICK[role] : []), 'order', 'room', 'repair', 'register', 'attendance'];
   return [...new Set(order)].map((k) => Q[k]!).filter((q) => can(q.need)).slice(0, 3);
 };

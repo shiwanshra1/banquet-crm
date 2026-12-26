@@ -8,7 +8,7 @@ const paise = z.number().int().min(0).max(1e13);
 const phone = z.string().trim().regex(/^\+?[0-9 -]{7,16}$/, 'Enter a valid phone number');
 
 // ── Property / org ─────────────────────────────────────────────────────────
-export const VENUE_TYPES = ['banquet', 'cafe', 'hotel', 'unified'] as const;
+export const VENUE_TYPES = ['banquet', 'cafe', 'hotel', 'unified', 'airbnb'] as const;
 export type VenueType = (typeof VENUE_TYPES)[number];
 
 export const OrgInput = z.object({
@@ -57,11 +57,14 @@ export type LeadStage = (typeof LEAD_STAGES)[number];
 export const SLOTS = ['morning', 'evening', 'full_day'] as const;
 export type Slot = (typeof SLOTS)[number];
 
+/** Airbnb properties: guests asking for a stay, and the sites they come from. Not offered to other properties. */
+export const HOME_LEAD_SOURCES = ['airbnb', 'booking_com', 'whatsapp', 'phone', 'instagram', 'website', 'referral'] as const;
+
 export const LeadInput = z.object({
   name: z.string().trim().min(2).max(120),
   phone,
-  source: z.enum(LEAD_SOURCES),
-  eventType: z.enum(EVENT_TYPES),
+  source: z.enum([...LEAD_SOURCES, 'airbnb', 'booking_com']),
+  eventType: z.enum([...EVENT_TYPES, 'stay']),
   eventDate: isoDate.optional(),
   slot: z.enum(SLOTS).optional(),
   spaceId: id.optional(),

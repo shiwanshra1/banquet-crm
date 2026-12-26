@@ -4,6 +4,12 @@ import type { IconName } from '@/components';
 /** First-time cards, one entry for every page of the app (a test checks that none is missing). `at` says which part of the screen the card points to. `need` hides a card from people it is not for. */
 export interface TourStep { icon: IconName; title: string; body: string; at: 'top-left' | 'top-right' | 'middle' | 'bottom'; need?: Permission }
 
+/** The home page of an Airbnb property is a different page at the same address. */
+export const HOMES_FIRST: TourStep[] = [
+  { icon: 'home-heart', title: 'All your homes', body: 'What needs doing comes first. The button on each card is the next step.', at: 'middle' },
+  { icon: 'menu', title: 'Menu', body: 'Every page is here, with your profile and dark mode.', at: 'top-left' },
+];
+
 export const TOURS: Record<string, TourStep[]> = {
   '/': [
     { icon: 'office-building-outline', title: 'This is your hotel', body: 'Windows light up as rooms fill. The lawn lights up on event days.', at: 'middle' },
@@ -63,6 +69,22 @@ export const TOURS: Record<string, TourStep[]> = {
   '/stock/packages': [{ icon: 'book-open-variant', title: 'What goes in a plate', body: 'With recipes in place, the app knows how much to buy for each event.', at: 'middle' }],
   '/io': [{ icon: 'file-excel-outline', title: 'Bring your Excel', body: 'Copy rows from Excel and paste them here. You see every mistake before anything is saved.', at: 'middle' }],
   '/feedback': [{ icon: 'star-outline', title: 'Hear from guests', body: 'Print the QR. Happy guests are asked for a Google review, unhappy ones reach you first.', at: 'middle' }],
+  '/homes/[id]': [{ icon: 'home-outline', title: 'One home', body: 'See if it is clean, who comes next and how the last guest left it.', at: 'middle' }, { icon: 'home-account', title: 'Give it to a caretaker', body: 'Tap Choose under Caretakers. They see only the homes you give them, and never your earnings.', at: 'bottom', need: 'org.manage' }],
+  '/homes/clean/[id]': [{ icon: 'broom', title: 'Clean and tell', body: 'Tick each job and say how the guest left the home. The owner sees it at once.', at: 'middle' }],
+  '/homes/vacancy': [{ icon: 'calendar-search', title: 'Which nights are free', body: 'Each row is a home. Empty squares are free nights. The last row counts the free homes.', at: 'middle' }],
+  '/homes/book': [{ icon: 'calendar-plus', title: 'Book a guest', body: 'Choose dates and a home. The app does not let two guests take the same night.', at: 'middle' }],
+  '/homes/stay/[id]': [{ icon: 'account-outline', title: 'Everything about this guest', body: 'Write their ID, add food and take money. Slide below when they come and when they leave.', at: 'middle' }],
+  '/homes/edit': [{ icon: 'home-plus-outline', title: 'About the home', body: 'Set the price, Wi-Fi and key details. You can write your own list of cleaning jobs.', at: 'middle' }],
+  '/homes/cost': [{ icon: 'cash-minus', title: 'Write what you spent', body: 'Soap, repairs, electricity. The owner sees it with the earnings of that home.', at: 'middle' }],
+  '/homes/money': [{ icon: 'cash-multiple', title: 'Is the home earning?', body: 'What came in, what was spent and what is left, for each home and month.', at: 'middle' }],
+  '/homes/calendar/[id]': [{ icon: 'calendar-sync', title: 'Join your Airbnb calendar', body: 'Paste the link from Airbnb once. New bookings then come in when you open the app.', at: 'middle' }],
+  '/homes/settings': [{ icon: 'office-building-cog-outline', title: 'Your business', body: 'Your name, phone and UPI, used on bills and payments.', at: 'middle' }],
+  '/help': [{ icon: 'lifebuoy', title: 'Ask us anything', body: 'Send a problem, a complaint or an idea. The answer shows on this page.', at: 'middle' }],
+  '/admin': [{ icon: 'shield-crown-outline', title: 'All of AtithiFlow', body: 'How many properties and people use the app, and who needs your help.', at: 'middle' }],
+  '/admin/properties': [{ icon: 'office-building-outline', title: 'Every property', body: 'The time on the right says when it was last used. Tap one to see its people.', at: 'middle' }],
+  '/admin/property/[id]': [{ icon: 'account-group-outline', title: 'One property', body: 'Its people, their roles and when each one last opened the app.', at: 'middle' }],
+  '/admin/logins': [{ icon: 'login-variant', title: 'Who uses the app', body: 'Latest first. Choose a role to see only those people.', at: 'middle' }],
+  '/admin/help': [{ icon: 'message-reply-text-outline', title: 'Answer people here', body: 'Complaints come first. Your answer shows in their app.', at: 'middle' }],
   '/sign-in': [{ icon: 'google', title: 'One tap to sign in', body: 'Use the Google account your hotel knows you by. There is no password to remember.', at: 'middle' }],
   '/consent': [{ icon: 'shield-check-outline', title: 'Your data, your say', body: 'The top part is what the app needs to work. The two switches below are your choice, and you can change them any time.', at: 'middle' }],
   '/onboarding': [{ icon: 'hand-wave-outline', title: 'New hotel, or joining one?', body: 'Own the place? Set it up here. Working there? Ask for the property code and join.', at: 'middle' }],

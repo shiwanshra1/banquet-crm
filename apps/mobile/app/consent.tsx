@@ -13,7 +13,7 @@ const COLLECT = [
   { icon: 'account-outline', title: 'Your account', body: 'Name and email from Google, to sign you in and show who did what.' },
   { icon: 'calendar-account-outline', title: 'Bookings and leads', body: "Your clients' names, phone numbers, event dates and payments — to run your venue. You are the owner of this data." },
   { icon: 'food-variant', title: 'Kitchen stock', body: 'Items, quantities, purchases and wastage — to plan stock for events.' },
-  { icon: 'shield-lock-outline', title: 'Activity log', body: 'Who created, changed or cancelled something, and when — to keep things honest.' },
+  { icon: 'shield-lock-outline', title: 'Activity log', body: 'Who created, changed or cancelled something, and when — to keep things honest. AtithiFlow sees who opened the app and when, to help you, but never your guests or money.' },
 ] as const;
 
 /** DPDP / GDPR consent right after sign-in: what we keep and why, optional toggles, rights. */
