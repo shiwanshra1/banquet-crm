@@ -31,7 +31,7 @@ export default function Clean() {
     const ok = await run(() => api.post(`/v1/homes/units/${id}/done`, { skipped: jobs.filter((j) => !ticked.includes(j)), condition, damage: bad ? damage : '', closeHome: bad && close, leftBehind: left, toBuy: buy, note }), bad && close ? 'Closed for repair. The owner can see it.' : 'Clean and ready for the next guest');
     if (!ok) return;
     homesChanged();
-    router.back();
+    router.dismissTo('/');
   };
   return (
     <Screen title="Cleaning" subtitle={placeOf(home.name, unit.name, home.units.length === 1)}

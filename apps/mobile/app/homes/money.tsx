@@ -46,7 +46,7 @@ export default function MoneyByHome() {
               <KeyValue k="Stays" v={formatINR(h.stayPaise)} />
               <KeyValue k="Cleaning fee and food" v={formatINR(h.extraPaise)} />
               <KeyValue k="Spent" v={formatINR(h.costPaise)} tone="danger" />
-              <KeyValue k="Left" v={formatINR(h.profitPaise)} bold tone={h.profitPaise < 0 ? 'danger' : 'success'} />
+              <KeyValue k="Left after costs" v={formatINR(h.profitPaise)} bold tone={h.profitPaise < 0 ? 'danger' : 'success'} />
             </Card>
           ))}
           {m.costs.length ? (

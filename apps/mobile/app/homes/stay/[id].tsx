@@ -77,7 +77,7 @@ export default function HomeStayPage() {
       </View>
       <View className="flex-row gap-2">
         <IconTile icon="phone-outline" label="Call" onPress={() => callPhone(s.guestPhone)} />
-        <IconTile icon="whatsapp" label="Send address and Wi-Fi" onPress={() => whatsApp(s.guestPhone, welcome)} />
+        {live ? <IconTile icon="whatsapp" label="Send address and Wi-Fi" onPress={() => whatsApp(s.guestPhone, welcome)} /> : null}
         {live ? <IconTile icon="card-account-details-outline" label={s.hasId ? 'Change ID' : 'Write ID'} onPress={() => setProof({ idType: 'aadhaar', idNumber: '' })} testID="write-id" /> : null}
         {live && boss ? <IconTile icon="pencil-outline" label="Change" onPress={() => setEdit({ guestName: s.guestName, guestPhone: s.guestPhone, guests: String(s.guests), total: paiseToInput(d.stayPaise), checkIn: s.checkIn as IsoDate, checkOut: s.checkOut as IsoDate })} testID="change-stay" /> : null}
       </View>

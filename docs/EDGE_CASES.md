@@ -115,5 +115,19 @@ Where the app **warns**, the person can still go on. Where it **stops**, going o
 94. A salary advance says "Waiting" and "Jan 2027", not "pending" and "2027-01".
 95. Close the day lists cash paid to suppliers, so the expected cash can be added up by hand.
 
+## Airbnb homes and super admin
+96. Two guests cannot take the same night in one home, whether typed in or read from a booking site's calendar. A clash is shown to the owner and nothing is overwritten.
+97. A caretaker opens only the homes given to them, and sees what to collect but never the earnings.
+98. When the site has collected the money, nobody asks the guest again, also if the guest leaves early. Food is still collected.
+99. A home closed for repair stays closed until the repair is marked as done.
+100. Marking a home ready with jobs not ticked gives a warning, not a block.
+101. A calendar link is accepted only from known booking sites, also after a redirect.
+102. A removed home keeps its old guests, bills and earnings.
+103. An Airbnb owner is not told to close the day, and search opens the guest's Airbnb page.
+104. The address and Wi-Fi password are not offered for sending after the guest has left.
+105. Only confirmed emails on the server's private list open the super admin pages. Everyone else gets "not found".
+106. The super admin never sees guests, bills or amounts of a property.
+107. One person can send 10 help messages a day.
+
 ## Not built
 PF/ESI, one booking for several rooms, OTA channel manager, payments collected by the app itself.
