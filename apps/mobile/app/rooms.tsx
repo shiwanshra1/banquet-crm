@@ -136,7 +136,7 @@ export default function Rooms() {
                           if (s) setOpen(s);
                           else if (!n && d >= today) setAdd({ roomId: r.id, guestName: '', guestPhone: '', checkIn: d, checkOut: addDays(d, 1), rate: paiseToInput(r.ratePaise) });
                         }}
-                        style={{ width: CELL - 4, height: CELL - 8, margin: 2, borderRadius: 8, backgroundColor: n ? (n.status === 'in' ? color.successFill : color.action) : color.successSoft, opacity: d < today ? 0.5 : 1 }}
+                        style={{ width: CELL - 4, height: CELL - 8, margin: 2, borderRadius: 8, backgroundColor: n ? (n.status === 'in' ? color.successFill : n.status === 'out' ? color.inkMuted : color.action) : color.successSoft, opacity: d < today ? 0.5 : 1 }}
                       >
                         <View />
                       </PressScale>
@@ -146,9 +146,10 @@ export default function Rooms() {
               ))}
             </View>
           </ScrollView>
-          <View className="mt-2 flex-row gap-4">
+          <View className="mt-2 flex-row flex-wrap gap-x-4 gap-y-1">
             <AppText variant="caption" tone="muted"><AppText style={{ color: color.action }}>■</AppText> Reserved</AppText>
             <AppText variant="caption" tone="muted"><AppText style={{ color: color.successFill }}>■</AppText> In house</AppText>
+            <AppText variant="caption" tone="muted"><AppText style={{ color: color.inkMuted }}>■</AppText> Left</AppText>
             <AppText variant="caption" tone="muted">Tap a free square to book</AppText>
           </View>
         </Card>
