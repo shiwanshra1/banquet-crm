@@ -34,7 +34,7 @@ working and the new APK installs over the old one. Make a private key before pub
 `npx wrangler secret put ADMIN_EMAILS` in `apps/api`. It survives a deploy, and empty means nobody.
 
 ## Fixed in the code, not on phones or the server yet
-- Next APK: payment and stock buttons keep their words on one line; lead stages and lost reasons have their own
+- Next APK: pop-up cards no longer wobble; payment and stock buttons keep their words on one line; lead stages and lost reasons have their own
   pictures; amounts just under a lakh or a crore show as 1L and 1Cr.
 - Next server deploy (no migration needed): an emoji in a long property name no longer stops the payment QR.
 

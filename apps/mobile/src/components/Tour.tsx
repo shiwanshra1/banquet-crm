@@ -10,6 +10,7 @@ import { HOMES_FIRST, pageOf, TOURS, type TourStep } from '@/lib/tours';
 import { AppText } from './AppText';
 import { BigButton } from './BigButton';
 import { Icon } from './Icon';
+import { calm } from './motion/calm';
 
 const keyFor = (uid: string) => `tours:${uid}`;
 const seen = async (uid: string): Promise<string[]> => JSON.parse((await AsyncStorage.getItem(keyFor(uid)).catch(() => null)) ?? '[]') as string[];
@@ -58,7 +59,7 @@ export function TourHost() {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={end} statusBarTranslucent navigationBarTranslucent>
       <View className="flex-1 px-4" style={{ backgroundColor: 'rgba(5,27,54,0.55)', justifyContent: top ? 'flex-start' : s.at === 'bottom' ? 'flex-end' : 'center', paddingTop: insets.top + 64, paddingBottom: insets.bottom + 112 }}>
-        <Animated.View key={run.i} entering={FadeInDown.springify().damping(18)} style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }} accessibilityViewIsModal>
+        <Animated.View key={run.i} entering={calm(new FadeInDown())} style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }} accessibilityViewIsModal>
           {top ? arrow : null}
           <View className="gap-4 rounded-card bg-surface p-4">
             <View className="flex-row items-center gap-4">

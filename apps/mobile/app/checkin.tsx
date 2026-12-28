@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { AppText, BigButton, Card, Icon, IconTile, QrCode, Scanner, Screen, Sheet, Skeleton, TextField, useShake } from '@/components';
+import { calm } from '@/components/motion/calm';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { hhmm } from '@/lib/labels3';
@@ -45,7 +46,7 @@ export default function CheckIn() {
   if (done)
     return (
       <Screen title="Attendance">
-        <Animated.View entering={ZoomIn.springify().damping(14)} className="items-center gap-4 py-6">
+        <Animated.View entering={calm(new ZoomIn())} className="items-center gap-4 py-6">
           <View className="h-28 w-28 items-center justify-center rounded-chip bg-success-soft">
             <Icon name={done.action === 'in' ? 'login-variant' : 'logout-variant'} size={56} color={color.success} />
           </View>

@@ -7,6 +7,7 @@ import { haptic } from '@/lib/haptics';
 import { AppText } from './AppText';
 import { BigButton } from './BigButton';
 import { Icon } from './Icon';
+import { calm } from './motion/calm';
 
 /** The words on the "go on" button, for warnings where "Continue" would be vague. */
 const GO: Record<string, string> = {
@@ -42,7 +43,7 @@ export function ConfirmHost() {
   return (
     <Modal visible={!!ask} transparent animationType="fade" onRequestClose={() => done(false)} statusBarTranslucent navigationBarTranslucent>
       <View className="flex-1 items-center justify-center px-6" style={{ backgroundColor: 'rgba(5,27,54,0.55)' }}>
-        <Animated.View entering={ZoomIn.springify().damping(18)} accessibilityViewIsModal className="w-full gap-4 rounded-card bg-surface p-6" style={{ maxWidth: 420 }}>
+        <Animated.View entering={calm(new ZoomIn())} accessibilityViewIsModal className="w-full gap-4 rounded-card bg-surface p-6" style={{ maxWidth: 420 }}>
           <View className="h-14 w-14 items-center justify-center self-center rounded-chip bg-warning-soft">
             <Icon name="alert-outline" size={30} color={color.warning} />
           </View>

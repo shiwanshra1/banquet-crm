@@ -6,6 +6,7 @@ import { color, feel, useTheme } from '@/theme';
 import { haptic } from '@/lib/haptics';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
+import { calm } from './motion/calm';
 import { PressScale } from './motion/PressScale';
 import { SuccessCheck } from './motion/SuccessCheck';
 
@@ -30,7 +31,7 @@ export function ToastHost({ sheet }: { sheet?: boolean }) {
   if (!toast) return null;
   const bad = toast.tone === 'error';
   return (
-    <Animated.View key={toast.id} entering={SlideInDown.springify().damping(18)} exiting={SlideOutDown.duration(180)} pointerEvents="box-none" style={[{ position: 'absolute', left: 16, right: 16 }, sheet ? { top: insets.top + 16 } : { bottom: insets.bottom + 96 }]}>
+    <Animated.View key={toast.id} entering={calm(new SlideInDown())} exiting={SlideOutDown.duration(180)} pointerEvents="box-none" style={[{ position: 'absolute', left: 16, right: 16 }, sheet ? { top: insets.top + 16 } : { bottom: insets.bottom + 96 }]}>
       <View accessibilityLiveRegion="polite" accessibilityRole="alert" className="flex-row items-center gap-2 rounded-tile px-4 py-2" style={{ minHeight: 56, elevation: 8, backgroundColor: bad ? color.dangerFill : color.toast }}>
         {bad || toast.icon ? <Icon name={toast.icon ?? 'alert-circle-outline'} size={24} color={color.onPrimary} /> : <SuccessCheck size={24} />}
         <AppText variant="label" tone="inverse" className="flex-1">

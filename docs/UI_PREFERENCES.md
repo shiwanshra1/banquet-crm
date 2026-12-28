@@ -42,6 +42,8 @@ the living hotel drawing on Home. Light and dark mode.
 ## 5. Motion
 
 - Springs (`react-native-reanimated`), always interruptible. Pressed things sink to 95%.
+- Cards, sheets and messages arrive calmly and can be read at once: about 5% past the mark, still in 0.3 s. Use `calm()` for
+  anything that pops up; never a visible wobble.
 - Slide to confirm for paying and sending; hold to confirm for deleting and cancelling.
 - Rolling numbers, a tick on save, a shake on a wrong entry. "Reduce motion" on the phone is respected.
 

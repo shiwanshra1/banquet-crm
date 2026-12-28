@@ -18,8 +18,11 @@ export const elevation = {
 /** Springs, not fixed curves: every animation can be interrupted and settles naturally (Reanimated `withSpring`). */
 export const springs = {
   press: { damping: 18, stiffness: 420, mass: 0.6 },
-  bounce: { damping: 11, stiffness: 260, mass: 0.7 },
-  sheet: { damping: 22, stiffness: 240, mass: 0.9 },
+  /** Switches. */
+  bounce: { damping: 19, stiffness: 260, mass: 0.7 },
+  sheet: { damping: 28, stiffness: 240, mass: 0.9 },
+  /** Cards and messages that pop up: about 5% past the mark, still in 0.3 s. */
+  card: { damping: 28, stiffness: 400, mass: 1 },
   digit: { damping: 16, stiffness: 180, mass: 0.8 },
 } as const;
 

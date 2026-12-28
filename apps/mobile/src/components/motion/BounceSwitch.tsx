@@ -6,7 +6,7 @@ const W = 52;
 const H = 32;
 const K = 26;
 
-/** A switch whose thumb slides with a little bounce. Visual only: the row around it is the control. */
+/** A switch whose thumb slides and settles at once. Visual only: the row around it is the control. */
 export function BounceSwitch({ value, disabled }: { value: boolean; disabled?: boolean }) {
   useTheme();
   const v = useSharedValue(value ? 1 : 0);

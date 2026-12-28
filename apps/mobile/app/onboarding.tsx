@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import { SPACE_TYPES, type VenueType } from '@atithi/shared';
 import { AppText, BigButton, Card, ChipPicker, Icon, IconTile, Screen, SlideToConfirm, TextField, useShake } from '@/components';
+import { calm } from '@/components/motion/calm';
 import { color, useTheme } from '@/theme';
 import { api } from '@/lib/api';
 import { formatINR, rupeesToPaise } from '@/lib/format';
@@ -133,7 +134,7 @@ export default function Onboarding() {
       footer={step === 3 ? <SlideToConfirm label="Slide to create property" onConfirm={create} done={done} testID="create-org" /> : <BigButton icon="arrow-right" label="Next" onPress={step === 1 ? next1 : next2} testID="next" />}
     >
       {dots}
-      <Animated.View key={step} entering={FadeInRight.springify().damping(18)} exiting={FadeOutLeft.duration(120)} style={[{ gap: 16 }, shakeStyle]}>
+      <Animated.View key={step} entering={calm(new FadeInRight())} exiting={FadeOutLeft.duration(120)} style={[{ gap: 16 }, shakeStyle]}>
         {step === 1 ? (
           <>
             <ChipPicker label="Type of business" options={VENUES} value={venueType} onChange={setVenueType} error={err.venueType} />
