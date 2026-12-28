@@ -18,14 +18,14 @@ export function formatINR(p: Paise, opts: { decimals?: boolean } = {}): string {
   return `${neg ? '-' : ''}₹${grouped}${dec}`;
 }
 
-/** Short form for tiles: ₹4.5L, ₹1.2Cr, ₹85K. */
+/** Short form for tiles: ₹4.5L, ₹1.2Cr, ₹85K. An amount that would round up to 100K or 100L moves to the next word: ₹1L, ₹1Cr. */
 export function formatINRShort(p: Paise): string {
   const r = Math.abs(p) / 100;
   const sign = p < 0 ? '-' : '';
   const trim = (n: number) => String(Number(n.toFixed(1)));
-  if (r >= 1e7) return `${sign}₹${trim(r / 1e7)}Cr`;
-  if (r >= 1e5) return `${sign}₹${trim(r / 1e5)}L`;
-  if (r >= 1e3) return `${sign}₹${trim(r / 1e3)}K`;
+  if (r >= 99.95e5) return `${sign}₹${trim(r / 1e7)}Cr`;
+  if (r >= 99.95e3) return `${sign}₹${trim(r / 1e5)}L`;
+  if (r >= 999.5) return `${sign}₹${trim(r / 1e3)}K`;
   return `${sign}₹${Math.round(r)}`;
 }
 
