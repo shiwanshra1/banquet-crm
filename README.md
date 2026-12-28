@@ -23,6 +23,9 @@ approvals inbox, enquiry log + stats, stock per outlet, guest bill with GST invo
 night audit, command centre with charts, forecast & rates, GST and budget reports, Excel in/out,
 registers (handover, petty cash, gate, leave), feedback & menu QR, and a read-only Claude/ChatGPT connector.
 Also: staff QR cards for attendance, CSV file import, printed bills. Handled edge cases: `docs/EDGE_CASES.md`.
+Airbnb and homestays: homes with free nights, guests, caretakers who see only their homes, a cleaning checklist after each
+guest, calendar links with Airbnb and Booking.com, and what each home earns after costs.
+Super admin: a private dashboard for whoever runs AtithiFlow (see step 1).
 Later: push notifications, web console, iOS — see `docs/BUILD_PLAN.md`.
 
 ---
@@ -63,6 +66,18 @@ wrangler deploy
 ```
 
 It prints your API address, like `https://atithiflow-api.<you>.workers.dev`. Open `<address>/v1/health` to check.
+
+**Super admin (optional):** the people who run AtithiFlow get a private dashboard. Name them in a secret, with commas
+between emails, so the addresses never appear in the code:
+
+```powershell
+wrangler secret put ADMIN_EMAILS
+```
+
+They sign in with Google and choose **Super admin** on the Welcome page. Everyone else gets "not found".
+
+**Updating a server that is already running:** apply the migrations first, check that it says they were applied, and
+only then run `wrangler deploy`. New code can need a table that the old database does not have yet.
 
 **Trying it before Firebase is ready:** set `"AUTH_DEV_BYPASS": "1"` in `wrangler.jsonc` and deploy. The app's
 "Try the demo" button then works without Google. Anyone with the address could sign in as anyone in this
