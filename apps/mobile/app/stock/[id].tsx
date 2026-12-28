@@ -47,10 +47,12 @@ export default function ItemScreen() {
         </Card>
       ) : null}
       {can('inventory.manage') ? (
-        <View className="flex-row gap-2">
-          <View className="flex-1"><BigButton compact icon="truck-delivery-outline" label="Stock in" onPress={() => router.push(`/stock/move?type=purchase&itemId=${id}`)} /></View>
-          <View className="flex-1"><BigButton compact variant="soft" icon="silverware-fork-knife" label="Issue" onPress={() => router.push(`/stock/move?type=issue&itemId=${id}`)} /></View>
-          <View className="flex-1"><BigButton compact variant="soft" icon="delete-variant" label="Waste" onPress={() => router.push(`/stock/move?type=wastage&itemId=${id}`)} /></View>
+        <View className="gap-2">
+          <BigButton compact icon="truck-delivery-outline" label="Stock in" onPress={() => router.push(`/stock/move?type=purchase&itemId=${id}`)} />
+          <View className="flex-row gap-2">
+            <View className="flex-1"><BigButton compact variant="soft" icon="silverware-fork-knife" label="Issue" onPress={() => router.push(`/stock/move?type=issue&itemId=${id}`)} /></View>
+            <View className="flex-1"><BigButton compact variant="soft" icon="delete-variant" label="Waste" onPress={() => router.push(`/stock/move?type=wastage&itemId=${id}`)} /></View>
+          </View>
         </View>
       ) : null}
       <Card title="History">
