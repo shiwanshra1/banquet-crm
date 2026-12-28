@@ -42,7 +42,7 @@ export default tseslint.config(
   },
   {
     // Node scripts and config files may log.
-    files: ['scripts/**', '**/*.config.{js,mjs,cjs,ts}'],
+    files: ['**/scripts/**', '**/*.config.{js,mjs,cjs,ts}'],
     rules: { 'no-console': 'off' },
   },
 );
