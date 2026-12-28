@@ -29,6 +29,15 @@ to JDK 17 first. With 16 GB of memory and other apps closed, a first build took 
 The APK is signed with the standard Android debug key, which is the same on every laptop, so Google sign-in keeps
 working and the new APK installs over the old one. Make a private key before publishing on the Play Store.
 
+## Server settings that are not in the code
+`ADMIN_EMAILS` (a Cloudflare secret) says who can open the super admin dashboard. Change it with
+`npx wrangler secret put ADMIN_EMAILS` in `apps/api`. It survives a deploy, and empty means nobody.
+
+## Fixed in the code, not on phones or the server yet
+- Next APK: payment and stock buttons keep their words on one line; lead stages and lost reasons have their own
+  pictures; amounts just under a lakh or a crore show as 1L and 1Cr.
+- Next server deploy (no migration needed): an emoji in a long property name no longer stops the payment QR.
+
 ## Rules that must stay
 Free tiers only. No photo uploads, no in-app chatbot, no GPS tracking of staff. Never commit the two files above, keys
 or passwords. The AI connector is owner-only and read-only. Design: `docs/UI_PREFERENCES.md`. Warn, never block.
