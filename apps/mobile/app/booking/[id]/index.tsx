@@ -177,10 +177,13 @@ export default function BookingScreen() {
                       </View>
                     </View>
                     {left > 0 && b.status !== 'cancelled' && crm ? (
-                      <View className="flex-row gap-2">
-                        {m.upi ? <View className="flex-1"><BigButton compact variant="soft" icon="qrcode" label="Show QR" onPress={() => setQr(m)} /></View> : null}
-                        <View className="flex-1"><BigButton compact variant="soft" icon="cash-plus" label="Record" onPress={() => openPay(m)} /></View>
-                        <View className="flex-1"><BigButton compact variant="soft" icon="share-variant" label="Remind" onPress={() => shareReminder(m)} /></View>
+                      <View className="gap-2">
+                        {/* The QR gets its own row: three buttons side by side break their words on a phone. */}
+                        {m.upi ? <BigButton compact variant="soft" icon="qrcode" label="Show QR" onPress={() => setQr(m)} /> : null}
+                        <View className="flex-row gap-2">
+                          <View className="flex-1"><BigButton compact variant="soft" icon="cash-plus" label="Record" onPress={() => openPay(m)} /></View>
+                          <View className="flex-1"><BigButton compact variant="soft" icon="share-variant" label="Remind" onPress={() => shareReminder(m)} /></View>
+                        </View>
                       </View>
                     ) : null}
                   </View>
