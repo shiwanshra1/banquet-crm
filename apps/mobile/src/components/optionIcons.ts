@@ -6,6 +6,8 @@ const MAP: Record<string, IconName> = {
   morning: 'weather-sunny', evening: 'weather-night', full_day: 'hours-24',
   // Events
   wedding: 'ring', reception: 'glass-cocktail', engagement: 'diamond-stone', birthday: 'cake-variant-outline', corporate: 'briefcase-outline', kitty_party: 'tea-outline', religious: 'candle', other: 'dots-horizontal',
+  // Lead stages
+  new: 'star-outline', contacted: 'phone-check-outline', site_visit: 'map-marker-outline', tasting: 'silverware-variant', hold: 'calendar-clock-outline', won: 'trophy-outline', lost: 'close-circle-outline',
   // Lead sources and enquiry channels
   walk_in: 'walk', phone: 'phone-outline', whatsapp: 'whatsapp', instagram: 'instagram', website: 'web', wedmegood: 'heart-outline', justdial: 'magnify', referral: 'account-multiple-outline',
   call_in: 'phone-incoming-outline', call_out: 'phone-outgoing-outline', google: 'google', ota: 'earth', email: 'email-outline',
