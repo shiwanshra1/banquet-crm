@@ -12,7 +12,13 @@ import { useSession } from '@/lib/session';
 import { useSubmit } from '@/lib/useSubmit';
 import type { LeadWithScore } from '@/lib/types';
 
-const LOST = ['Price too high', 'Date not available', 'Chose another venue', 'Event cancelled', 'No response'];
+const LOST = [
+  { label: 'Price too high', icon: 'cash-remove' },
+  { label: 'Date not available', icon: 'calendar-remove-outline' },
+  { label: 'Chose another venue', icon: 'domain' },
+  { label: 'Event cancelled', icon: 'cancel' },
+  { label: 'No response', icon: 'phone-missed-outline' },
+] as const;
 
 /** One lead: score and why, quick contact, move through stages, turn into a booking. */
 export default function LeadDetail() {
@@ -99,8 +105,8 @@ export default function LeadDetail() {
         </>
       ) : null}
       <Sheet visible={lostOpen} onClose={() => setLostOpen(false)} title="Why was it lost?">
-        <ChipPicker options={LOST.map((r) => ({ value: r, label: r }))} value={reason} onChange={setReason} />
-        <TextField label="Or type a reason" value={LOST.includes(reason) ? '' : reason} onChangeText={setReason} />
+        <ChipPicker options={LOST.map((r) => ({ value: r.label as string, label: r.label, icon: r.icon }))} value={reason} onChange={setReason} />
+        <TextField label="Or type a reason" value={LOST.some((r) => r.label === reason) ? '' : reason} onChangeText={setReason} />
         <BigButton variant="danger" icon="close-circle-outline" label="Mark as lost" onPress={() => void setStage('lost', reason || 'Not given')} />
       </Sheet>
     </Screen>
