@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 # Builds the AtithiFlow release APK from a short path (Windows path-length limits).
 # Usage: build-apk.sh <project-root-with-google-services.json>
+#        DEMO_API=https://the-demo-server build-apk.sh <project-root> demo   (the separate "AtithiFlow Demo" app; uses the code committed on this laptop)
 set -e
 SRC="$1"
+FROM=origin
+if [ "$2" = demo ]; then
+  [ -n "$DEMO_API" ] || { echo "Set DEMO_API to the demo server address first"; exit 1; }
+  export APP_VARIANT=demo EXPO_PUBLIC_DEMO=1 EXPO_PUBLIC_API_BASE_URL="$DEMO_API"
+  FROM="$SRC"
+fi
 export JAVA_HOME="${JAVA_HOME:-/c/Program Files/Microsoft/jdk-17.0.21.103-hotspot}"
 export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"
 # A space in the Windows user name makes the build call the C++ compiler by its short name (CLANG_~1), and then
@@ -20,7 +27,7 @@ export NODE_OPTIONS=--max-old-space-size=4096
 mkdir -p /c/x/tmp
 export JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:/x/tmp"
 if [ ! -d /c/af/.git ]; then git -c core.longpaths=true clone -q https://github.com/shiwanshra1/banquet-crm.git /c/af; fi
-cd /c/af && git config core.longpaths true && git pull -q --ff-only
+cd /c/af && git config core.longpaths true && git pull -q --ff-only "$FROM" main
 for f in google-services.json .env; do [ -f "$SRC/apps/mobile/$f" ] || { echo "Missing apps/mobile/$f (see docs/HANDOVER.md)"; exit 1; }; cp "$SRC/apps/mobile/$f" /c/af/apps/mobile/; done
 echo "== install $(date +%T)"
 for i in 1 2 3 4; do pnpm install --frozen-lockfile --network-concurrency=4 --fetch-timeout=600000 --fetch-retries=8 && break; echo "install retry $i"; sleep 10; done

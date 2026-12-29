@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, useTheme } from '@/theme';
+import { isDemo } from '@/lib/demo';
 import { useSession } from '@/lib/session';
 import { HOMES_FIRST, pageOf, TOURS, type TourStep } from '@/lib/tours';
 import { AppText } from './AppText';
@@ -17,7 +18,9 @@ const seen = async (uid: string): Promise<string[]> => JSON.parse((await AsyncSt
 /** Pages seen before anyone has a hotel, or has even signed in. Their cards cannot wait for those. */
 const EARLY = ['/sign-in', '/consent', '/onboarding', '/join'];
 /** Show every first-time card again (from the menu). */
-export const replayTours = (uid: string) => AsyncStorage.removeItem(keyFor(uid));
+export const replayTours = (uid: string) => (isDemo ? AsyncStorage.setItem(keyFor(uid), '[]') : AsyncStorage.removeItem(keyFor(uid)));
+/** The demo is for looking around, so its cards show only after someone asks for them in the menu. */
+const quiet = async (uid: string) => isDemo && (await AsyncStorage.getItem(keyFor(uid)).catch(() => null)) === null;
 
 /**
  * First-time cards: the first time a person opens any page, one to four small cards explain it, each
@@ -40,7 +43,7 @@ export function TourHost() {
     let live = true;
     // Let the page arrive first; a card over a moving page is hard to follow.
     const t = setTimeout(() => {
-      void seen(uid).then((done) => live && !done.includes(path) && setRun({ path, steps, i: 0 }));
+      void Promise.all([seen(uid), quiet(uid)]).then(([done, off]) => live && !off && !done.includes(path) && setRun({ path, steps, i: 0 }));
     }, 900);
     return () => {
       live = false;

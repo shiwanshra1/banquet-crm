@@ -23,7 +23,8 @@ interface AuthCtx {
   /** `fresh` asks Firebase for a new token even if the current one has not run out. */
   token: (fresh?: boolean) => Promise<string | null>;
   signInGoogle: () => Promise<void>;
-  signInDemo: (name: string) => Promise<void>;
+  /** `shown` is the name on screen when it differs from the login. */
+  signInDemo: (name: string, shown?: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 const Ctx = createContext<AuthCtx | null>(null);
@@ -92,9 +93,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const signInDemo = useCallback(async (name: string) => {
+  const signInDemo = useCallback(async (name: string, shown = name) => {
     const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'owner';
-    const u: AuthUser = { uid: `demo-${slug}`, email: `${slug}@demo.atithiflow.in`, name: name.trim() || 'Demo owner', demo: true };
+    const u: AuthUser = { uid: `demo-${slug}`, email: `${slug}@demo.atithiflow.in`, name: shown.trim() || 'Demo owner', demo: true };
     await AsyncStorage.setItem('demoUser', JSON.stringify(u));
     setUser(u);
     setStatus('signedIn');

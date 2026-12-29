@@ -3,9 +3,10 @@ import { View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { AppText, BigButton, Card, Icon, Sheet, TextField, useToast } from '@/components';
+import { AppText, BigButton, Card, DemoPicker, Icon, Sheet, TextField, useToast } from '@/components';
 import { color, useTheme } from '@/theme';
 import { useT } from '@/i18n/context';
+import { isDemo } from '@/lib/demo';
 import { demoAllowed, hasFirebase, SignInError, useAuth } from '@/lib/auth';
 
 /** Flat pastel illustration: a banquet hall with a canopy, string lights and a table (no photos, UX 1.1 §3.4). */
@@ -47,6 +48,7 @@ export default function SignIn() {
       setBusy(false);
     }
   };
+  if (isDemo) return <><StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /><DemoPicker /></>;
   return (
     <View className="flex-1 bg-background px-4" style={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }}>
       {/* The only screen without the navy header, so the clock and battery need dark icons in light mode. */}

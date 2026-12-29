@@ -1,0 +1,14 @@
+// The separate demo server, with its own database of made-up data (see src/demo.ts). Never the live one.
+//   wrangler d1 migrations apply atithiflow-demo --remote -c wrangler.demo.jsonc
+//   wrangler deploy -c wrangler.demo.jsonc
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "atithiflow-demo",
+  "main": "src/demo.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": { "FIREBASE_PROJECT_ID": "demo-only", "AUTH_DEV_BYPASS": "1", "DEMO": "1" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "atithiflow-demo", "database_id": "DEMO_DATABASE_ID", "migrations_dir": "migrations" }
+  ]
+}

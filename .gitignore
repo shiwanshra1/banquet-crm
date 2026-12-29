@@ -50,3 +50,6 @@ service-account*.json
 # release signing (apps/mobile/credentials/keystore.properties + key)
 apps/mobile/credentials/
 .tmp-export/
+
+# The demo server address and database id of this laptop (see apps/api/wrangler.demo.jsonc)
+wrangler.demo.local.jsonc

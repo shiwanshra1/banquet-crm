@@ -3,6 +3,8 @@ import { useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
+import { useAuth } from '@/lib/auth';
+import { isDemo } from '@/lib/demo';
 import { AppText } from './AppText';
 import { HeaderIcon } from './Screen';
 import { useReduceMotion } from './useReduceMotion';
@@ -100,6 +102,7 @@ export function SceneHeader({ greeting, place, onMenu, onSearch, onBell, bell, o
   greeting: string; place?: string; onMenu: () => void; onSearch: () => void; onBell: () => void; bell?: boolean; occupancy?: number; event?: boolean; children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const { signOut } = useAuth();
   const height = insets.top + 224;
   return (
     <View>
@@ -110,6 +113,7 @@ export function SceneHeader({ greeting, place, onMenu, onSearch, onBell, bell, o
           <AppText variant="bodyLg" weight="bold" tone="inverse" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{greeting}</AppText>
           {place ? <AppText variant="caption" numberOfLines={1} style={{ color: '#DCEBFA' }}>{place}</AppText> : null}
         </View>
+        {isDemo ? <HeaderIcon icon="account-switch-outline" label="Switch job" onPress={() => void signOut()} testID="switch" /> : null}
         <HeaderIcon icon="magnify" label="Search everything" onPress={onSearch} testID="search" />
         <HeaderIcon icon={bell ? 'bell-badge-outline' : 'bell-outline'} label="What needs you" onPress={onBell} dot={bell} testID="bell" />
       </View>

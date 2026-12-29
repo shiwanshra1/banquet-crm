@@ -8,6 +8,7 @@ import { AppText, BigButton, Card, Divider, HeaderIcon, ListRow, replayTours, Sh
 import { color, useTheme } from '@/theme';
 import { useT } from '@/i18n/context';
 import { useAuth } from '@/lib/auth';
+import { isDemo, startAgain } from '@/lib/demo';
 import { GROUPS, menuFor, tabsFor } from '@/lib/pages';
 import { useSession } from '@/lib/session';
 import { api, currentStaff, setStaffPin } from '@/lib/api';
@@ -28,6 +29,20 @@ export default function Menu() {
   const go = (p: string) => {
     router.back();
     setTimeout(() => router.push(p as never), 50);
+  };
+  const [resetting, setResetting] = useState(false);
+  const leave = () => {
+    setStaffPin(null);
+    router.back();
+    void signOut();
+  };
+  const again = async () => {
+    if (resetting) return;
+    setResetting(true);
+    const ok = await startAgain();
+    setResetting(false);
+    toast(ok ? { message: 'The demo is as good as new' } : { message: 'Could not start again. Check the internet and try once more.', tone: 'error' });
+    if (ok) leave();
   };
   const initials = (user?.name ?? user?.email ?? '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   return (
@@ -83,11 +98,16 @@ export default function Menu() {
           <ListRow icon="translate" title={lang === 'en' ? 'हिंदी में देखें' : 'Switch to English'} onPress={() => setLang(lang === 'en' ? 'hi' : 'en')} testID="lang" />
           <Divider />
           <ListRow icon="school-outline" title="Show the first-time tips again" onPress={() => { if (me) void replayTours(me.user.uid).then(() => { toast({ message: 'Tips will show again on every page' }); router.back(); }); }} />
-          <Divider />
-          <ListRow icon="domain-plus" title="Join another property" onPress={() => go('/join')} />
+          {isDemo ? null : <><Divider /><ListRow icon="domain-plus" title="Join another property" onPress={() => go('/join')} /></>}
         </Card>
         <Card>
-          <ListRow icon="logout" iconBg={color.dangerSoft} iconColor={color.danger} title="Sign out" onPress={() => { setStaffPin(null); router.back(); void signOut(); }} testID="sign-out" />
+          {isDemo ? (
+            <>
+              <ListRow icon="account-switch-outline" title="Switch job" subtitle="See the app as someone else" onPress={leave} testID="switch-job" />
+              <Divider />
+              <ListRow icon="restart" title={resetting ? 'Starting again…' : 'Start the demo again'} subtitle="Puts all the made-up data back" onPress={() => void again()} testID="demo-again" />
+            </>
+          ) : <ListRow icon="logout" iconBg={color.dangerSoft} iconColor={color.danger} title="Sign out" onPress={leave} testID="sign-out" />}
         </Card>
       </ScrollView>
     </View>

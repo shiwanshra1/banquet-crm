@@ -4,6 +4,7 @@ export * from './BigButton';
 export * from './Bits';
 export * from './BottomBar';
 export * from './Card';
+export * from './DemoPicker';
 export * from './Choice';
 export * from './ConfirmHost';
 export * from './HotelScene';
