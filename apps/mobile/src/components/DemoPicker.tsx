@@ -40,7 +40,7 @@ export function DemoPicker() {
           {p.jobs.map((j, i) => (
             <View key={j.login}>
               {i ? <Divider /> : null}
-              <ListRow icon={j.icon} title={j.job} subtitle={j.sees} right={<Icon name="chevron-right" size={24} color={color.inkMuted} />} onPress={() => enter(j.login, j.name)} testID={`job-${j.login}`} />
+              <ListRow icon={j.icon} title={j.job} subtitle={j.sees} onPress={() => enter(j.login, j.name)} testID={`job-${j.login}`} />
             </View>
           ))}
         </Card>

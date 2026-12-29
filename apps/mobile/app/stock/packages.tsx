@@ -45,7 +45,7 @@ export default function Packages() {
         <Card key={p.id} title={p.name} tag={`${KINDS.find((k) => k.value === p.kind)?.label} · ${formatINR(p.platePaise)} per plate`} onPress={can('inventory.manage') ? () => open(p) : undefined}>
           <View className="flex-row items-center gap-2">
             <Badge tone={p.foodCostPct !== null && p.foodCostPct > 35 ? 'peach' : 'green'} icon="chart-pie" label={`Food cost ${p.foodCostPct ?? '—'}%`} />
-            <AppText variant="caption" tone="muted">{formatINR(p.foodCostPaise)} raw material / plate · {many(p.lines.length, 'item')}</AppText>
+            <AppText variant="caption" tone="muted" className="flex-1">{formatINR(p.foodCostPaise)} raw material / plate · {many(p.lines.length, 'item')}</AppText>
           </View>
         </Card>
       ))}

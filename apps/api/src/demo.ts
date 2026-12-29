@@ -38,6 +38,10 @@ export async function resetDemo(db: D1Database, now = Date.now()) {
       const rows = t.rows.map((r) => r.map((v, i) => (typeof v !== 'string' ? v : t.cols[i] === 'deduct_month' ? month : moveDates(v, from, now))));
       return db.prepare(`INSERT INTO ${t.name} (${t.cols.join(', ')}) SELECT ${t.cols.map((_, i) => `json_extract(value, '$[${i}]')`).join(', ')} FROM json_each(?)`).bind(JSON.stringify(rows));
     }),
+    // People came in a few hours before now, so today's shifts start around then too; otherwise everyone looks hours late.
+    db.prepare(`UPDATE shifts SET start_time = (SELECT strftime('%H:00', a.check_in_at, '+360 minutes') FROM attendance a WHERE a.staff_id = shifts.staff_id AND a.date = shifts.date),
+      end_time = (SELECT strftime('%H:00', a.check_in_at, '+900 minutes') FROM attendance a WHERE a.staff_id = shifts.staff_id AND a.date = shifts.date)
+      WHERE date = ? AND EXISTS (SELECT 1 FROM attendance a WHERE a.staff_id = shifts.staff_id AND a.date = shifts.date)`).bind(todayIST(new Date(now))),
   ]);
 }
 

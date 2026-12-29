@@ -226,6 +226,24 @@ for (const [i, [title, ev, guests, came, space, d, plate]] of [['Bansal Wedding'
   q("INSERT INTO booking_slots (space_id, date, part, org_id, booking_id) VALUES (?, ?, 'evening', ?, ?)", S[space], D(d), HOTEL, b);
   for (const [k, share] of [[-8, 0.5], [0, 0.5]]) q("INSERT INTO payments (id, org_id, booking_id, amount_paise, method, paid_on, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 'demo-sales', ?)", id('pay', ++n), HOTEL, b, Math.round(total * share), k ? 'bank' : 'upi', D(d + k), at(d + k, '18:00'));
 }
+// Five earlier months in short, so the monthly reports have a story: a few events and one busy cafe evening a week
+for (let mth = 1; mth <= 5; mth++) for (let w = 0; w < 4; w++) {
+  const d = -28 - (mth - 1) * 30 - w * 7, guests = 150 + Math.floor(rnd() * 350), plate = pick([900, 1100, 1250]), b = id('bk', ++n);
+  q("INSERT INTO bookings (id, org_id, space_id, date, slot, status, title, client_name, client_phone, event_type, guests, actual_guests, plate_paise, rent_paise, package_id, addons_json, gst_percent, start_time, end_time, created_by, created_at) VALUES (?, ?, ?, ?, 'evening', 'completed', ?, ?, '9000000700', ?, ?, ?, ?, 0, ?, '[]', 18, '19:00', '23:00', 'demo-sales', ?)", b, HOTEL, S['Grand Hall'], D(d), pick(['Wedding', 'Reception', 'Engagement', 'Birthday']) + ' party', 'Past customer', pick(['wedding', 'reception', 'engagement', 'birthday']), guests, guests - 12, plate * 100, pk['Royal Veg'], at(d - 25, '12:00'));
+  q("INSERT INTO booking_slots (space_id, date, part, org_id, booking_id) VALUES (?, ?, 'evening', ?, ?)", S['Grand Hall'], D(d), HOTEL, b);
+  q("INSERT INTO payments (id, org_id, booking_id, amount_paise, method, paid_on, created_by, created_at) VALUES (?, ?, ?, ?, 'bank', ?, 'demo-sales', ?)", id('pay', ++n), HOTEL, b, Math.round(guests * plate * 118), D(d), at(d, '18:00'));
+  for (let k = 0; k < 6; k++) {
+    const o = id('or', ++n), when = at(d + k, '20:15');
+    q("INSERT INTO orders (id, org_id, table_id, status, gst_percent, pay_method, opened_by, opened_at, closed_at, outlet_id) VALUES (?, ?, ?, 'paid', 5, ?, 'demo-waiter', ?, ?, ?)", o, HOTEL, T.T7, pick(['upi', 'cash', 'card']), when, new Date(Date.parse(when) + 45 * 6e4).toISOString(), OUT['Shagun Restaurant']);
+    for (const dish of ['Chicken Biryani', 'Paneer Tikka', 'Butter Naan']) q("INSERT INTO order_lines (id, order_id, menu_item_id, qty, price_paise, note, kot, created_at) VALUES (?, ?, ?, ?, ?, '', 'served', ?)", id('ol', ++n), o, M[dish], 6 + Math.floor(rnd() * 8), PRICE[M[dish]], when);
+  }
+}
+for (let k = 0; k < 45; k++) {
+  const from = -30 - k * 3, nights = 2 + (k % 2), suite = k % 3 === 0, room = suite ? '205' : pick(['101', '102', '103', '201']), rate = suite ? 800000 : 350000, gst = suite ? 18 : 5, s = id('sy', ++n);
+  q("INSERT INTO stays (id, org_id, room_id, guest_name, guest_phone, check_in, check_out, rate_paise, gst_percent, status, created_by, created_at, adults, source, id_type, id_number, checked_in_at, checked_out_at, invoice_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'out', 'demo-frontdesk', ?, 2, ?, 'aadhaar', '000011112222', ?, ?, ?)", s, HOTEL, R[room], pick(past), `90000007${10 + k}`, D(from - nights), D(from), rate, gst, at(from - nights - 4, '11:00'), pick(['phone', 'walk_in', 'ota', 'website']), at(from - nights, '13:10'), at(from, '10:30'), `DEMO-P${k + 1}`);
+  for (let x = from - nights; x < from; x++) q('INSERT OR IGNORE INTO room_nights (room_id, night, org_id, stay_id) VALUES (?, ?, ?, ?)', R[room], D(x), HOTEL, s);
+  q("INSERT INTO folio_payments (id, org_id, stay_id, amount_paise, method, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'demo-frontdesk', ?)", id('fp', ++n), HOTEL, s, Math.round(rate * nights * (1 + gst / 100)), pick(['upi', 'card', 'cash']), at(from, '10:25'));
+}
 // The advances of coming events were paid over the last two weeks, not all today
 all("SELECT p.id, p.booking_id FROM payments p JOIN bookings b ON b.id = p.booking_id WHERE p.org_id = ? AND b.status = 'confirmed' AND b.date > ?", HOTEL, D(0)).forEach((p, i) => q('UPDATE payments SET paid_on = ?, created_at = ? WHERE id = ?', D(-1 - ((i * 3) % 14)), at(-1 - ((i * 3) % 14), '16:00'), p.id));
 all('SELECT id FROM leads WHERE org_id = ? ORDER BY created_at', HOTEL).forEach((l, i) => i > 2 && q('UPDATE leads SET created_at = ? WHERE id = ?', at(-i * 2, '12:20'), l.id));
@@ -291,6 +309,7 @@ await post('nina', '/v1/leads', { name: 'Oliver Grant', phone: '9000000960', sou
 
 for (const [u, name] of Object.entries({ owner: 'Aarav', manager: 'Kiran', sales: 'Isha', frontdesk: 'Geeta', captain: 'Sunil', waiter: 'Imran', kitchen: 'Raju', store: 'Mohan', housekeeping: 'Kamla', maintenance: 'Vikas', hr: 'Pooja', accounts: 'Nitin', staff: 'Deepak', nina: 'Naina', ravi: 'Ravi', newperson: 'Arun' })) q('UPDATE users SET name = ? WHERE uid = ?', name, `demo-${u}`);
 q("UPDATE join_requests SET name = 'Arun'");
+q("UPDATE enquiries SET assigned_uid = 'demo-sales' WHERE purpose IN ('wedding', 'party', 'room')");
 
 // ── Save the picture ─────────────────────────────────────────────────────
 const now = new Date();
