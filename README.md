@@ -12,9 +12,9 @@ the menu. Android first. Runs entirely on free tiers (Cloudflare Workers + D1, F
 
 ## The demo application
 
-[![Watch the video: every job in AtithiFlow](docs/video/every-job.jpg)](docs/video/every-job.mp4)
+[![Watch the video: every job in AtithiFlow](docs/video/every-job.jpg)](https://github.com/shiwanshra1/banquet-crm/raw/main/docs/video/every-job.mp4)
 
-**[▶ Watch the video](docs/video/every-job.mp4)** (1 min 43 s, with sound): all 15 jobs in the demo app, one by one.
+**[▶ Download and watch the video](https://github.com/shiwanshra1/banquet-crm/raw/main/docs/video/every-job.mp4)** (1 min 43 s, 9 MB, with sound): all 15 jobs in the demo app, one by one.
 
 ### What it is good for
 
