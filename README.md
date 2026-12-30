@@ -4,6 +4,84 @@ Hospitality CRM for banquets and marriage halls, cafes and hotels: leads, a no-d
 calendar, quotes with GST, UPI payment QR, guest lists, kitchen sheets, and kitchen stock planned from
 the menu. Android first. Runs entirely on free tiers (Cloudflare Workers + D1, Firebase Auth).
 
+> ### 🟢 This repository includes a demo application
+> **AtithiFlow Demo** is a separate Android app for showing what AtithiFlow does. There is no sign-in: tap a job and
+> look around. Every person, booking and rupee in it is made up. **It is for demonstration only. Do not run a real
+> business on it or type real guest details into it**: everyone using the demo shares the same data, and it is wiped
+> and refilled every day it is used.
+
+## The demo application
+
+### What it is good for
+
+| Who | Why it helps |
+| --- | --- |
+| **Hotel, banquet and cafe owners** | See a full, busy business instead of empty screens, before deciding anything |
+| **Managers** | Open the app as each member of staff and see exactly what that person will see |
+| **Airbnb and homestay owners** | See homes, guests, cleaning, caretakers and earnings working together |
+| **Sales team** | Show the app in a meeting without making accounts or typing in data first |
+| **New staff** | Practise taking orders, check-in and billing, where a mistake costs nothing |
+| **Developers and testers** | Try every job on made-up data, away from the real server |
+
+### What is inside
+
+Two made-up businesses, 15 people to try, six months of past bookings and orders, a month of
+attendance and three weeks of stock records.
+
+| Business | Jobs you can open |
+| --- | --- |
+| **Shagun Palace**, Lucknow: hotel, banquet halls, restaurant and cafe | Owner, Manager, Sales, Front desk, Captain, Waiter, Kitchen, Store, Housekeeping, Maintenance, HR, Accounts, Staff |
+| **Lake Homes**, Udaipur: three Airbnb homes | Airbnb owner, Caretaker |
+
+The buttons really work, because the demo has its own server and database. An order sent by the waiter reaches the
+kitchen screen.
+
+### A five-minute tour
+
+1. **Owner:** see the money, rooms, events and staff in one place.
+2. **Waiter:** open a table, add dishes and send them to the kitchen.
+3. **Kitchen:** see that same order arrive.
+4. **Captain:** open the table's bill.
+5. **Front desk:** see who arrives and leaves today.
+6. **Airbnb owner:** see the homes, the guests and what each home earns.
+
+Change job any time with **Switch job** in the menu. **Start the demo again** puts all the made-up data back.
+
+### Demo app and real app
+
+| | AtithiFlow Demo | AtithiFlow |
+| --- | --- | --- |
+| Made for | Showing, learning, trying | Running a real business |
+| Sign-in | None, tap a job | Google sign-in |
+| Data | Made up, shared, refilled daily | Your own, kept |
+| Server and database | Its own | Its own |
+| Icon | Green | The normal one |
+
+Both can be on the same phone. The demo never touches the real app or its data.
+
+### Set up your own demo
+
+You need the tools in [step 0](#0-tools-once) and a free Cloudflare account.
+
+1. In `apps/api`, run `wrangler d1 create atithiflow-demo` and put the id it prints into `wrangler.demo.jsonc`
+   in place of `DEMO_DATABASE_ID`.
+2. Create the tables, then put the demo server online:
+   ```powershell
+   wrangler d1 migrations apply atithiflow-demo --remote -c wrangler.demo.jsonc
+   wrangler deploy -c wrangler.demo.jsonc
+   ```
+3. Build the app from the main folder (in Git Bash), with the address from step 2. The script also expects
+   `google-services.json` and `.env` in `apps/mobile` ([steps 2 and 3](#2-google-sign-in-with-firebase-free-spark-plan)):
+   ```bash
+   DEMO_API=https://your-demo-server bash scripts/build-apk.sh "$PWD" demo
+   ```
+
+The demo server lets anyone in without a password, so never connect it to a database that holds real data.
+
+---
+
+## The full application
+
 ```
 apps/api       Cloudflare Worker (Hono) + D1 database      → the server
 apps/mobile    Expo / React Native Android app             → the APK
